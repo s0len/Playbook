@@ -9,4 +9,4 @@ watchdog==7.1.0
 kubernetes==37.0.3
 httpx==0.28.1
 pydantic==2.14.4
-nicegui==4.0.0
+nicegui==4.1.0
