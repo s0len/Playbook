@@ -7,6 +7,6 @@ tenacity==9.2.1
 rapidfuzz==3.14.6
 watchdog==7.1.0
 kubernetes==37.0.3
-httpx==0.28.1
+httpx==0.29.0
 pydantic==2.14.4
 nicegui==4.0.0
