@@ -1212,6 +1212,66 @@ samples:
         expect_season: "Portuguese Grand Prix"
         expect_episode: "Sprint"
 
+  # MWR's higher-quality beta carries a MOTOGPTV source tag after the session. It used to
+  # stay in the session capture, so no session resolved and the round number was read as
+  # an episode number: every Round 22 file landed on episode 22. Seasons mirror the
+  # motogp-2026 weekend shape served by TVSportsDB.
+  - description: "MotoGP MWR MOTOGPTV releases resolve the session, not the round number"
+    sport:
+      id: "motogp_mwr_motogptv"
+      name: "MotoGP MWR MOTOGPTV"
+      pattern_sets:
+        - motogp
+    show:
+      key: "motogp_2026"
+      title: "MotoGP 2026"
+      seasons:
+        - title: "Catalonia Grand Prix"
+          round_number: 6
+          display_number: 6
+          episodes: &motogp_2026_weekend
+            - title: "Free Practice 1"
+              aliases: ["FP1", "Practice 1", "P1", "First Practice"]
+            - title: "Practice"
+            - title: "Free Practice 2"
+              aliases: ["FP2", "Practice 2", "P2", "Second Practice"]
+            - title: "Qualifying 1"
+              aliases: ["Q1"]
+            - title: "Qualifying 2"
+              aliases: ["Q2"]
+            - title: "Sprint"
+              aliases: ["Sprint Race", "SR"]
+            - title: "Warm-Up"
+              aliases: ["Warmup", "WU", "Warm Up"]
+            - title: "Race"
+              aliases: ["Grand Prix", "GP", "Main Race", "Feature Race"]
+        - title: "Valencia Grand Prix"
+          round_number: 22
+          display_number: 22
+          episodes: *motogp_2026_weekend
+    filenames:
+      - value: "MotoGP.2026.Round22.Spain.Valencia.Sprint.MOTOGPTV.WEB-DL.1080p.H264.English-MWR.mkv"
+        expect_season: "Valencia Grand Prix"
+        expect_episode: "Sprint"
+      - value: "MotoGP.2026.Round22.Spain.Valencia.Race.MOTOGPTV.WEB-DL.1080p.H264.English-MWR.mkv"
+        expect_season: "Valencia Grand Prix"
+        expect_episode: "Race"
+      - value: "MotoGP.2026.Round22.Spain.Valencia.Qualifying.Q2.MOTOGPTV.WEB-DL.1080p.H264.English-MWR.mkv"
+        expect_season: "Valencia Grand Prix"
+        expect_episode: "Qualifying 2"
+      - value: "MotoGP.2026.Round22.Spain.Valencia.Warm.Up.MOTOGPTV.WEB-DL.1080p.H264.English-MWR.mkv"
+        expect_season: "Valencia Grand Prix"
+        expect_episode: "Warm-Up"
+      - value: "MotoGP.2026.Round22.Spain.Valencia.Free.Practice.One.MOTOGPTV.WEB-DL.1080p.H264.English-MWR.mkv"
+        expect_season: "Valencia Grand Prix"
+        expect_episode: "Free Practice 1"
+      - value: "MotoGP.2026.Round06.Spain.Catalunya.Sprint.MOTOGPTV.WEB-DL.1080p.H264.English-DNU.mkv"
+        expect_season: "Catalonia Grand Prix"
+        expect_episode: "Sprint"
+      # An unknown session must stay unmatched rather than land on episode 6 because it is Round 06.
+      - value: "MotoGP.2026.Round06.Spain.Catalunya.Grid.Show.WEB-DL.1080p.H264.English-MWR.mkv"
+        expect_no_match: true
+
   - description: "Formula E open session capture — MWR dot and space separated"
     sport:
       id: "formula_e_open_capture"
