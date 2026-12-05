@@ -22,7 +22,10 @@ class TVSportsDBAdapter:
         Returns:
             Playbook Show dataclass
         """
-        seasons = [self.to_season(s, s.number) for s in sorted(response.seasons, key=lambda x: x.number)]
+        # The API serves soft-deleted rows alongside live ones. A deleted episode keeps
+        # its title, so matching against it can file a release onto a tombstone.
+        live_seasons = [s for s in response.seasons if not s.is_deleted]
+        seasons = [self.to_season(s, s.number) for s in sorted(live_seasons, key=lambda x: x.number)]
         return Show(
             key=response.slug,
             title=response.title,
@@ -49,9 +52,8 @@ class TVSportsDBAdapter:
         Returns:
             Playbook Season dataclass
         """
-        episodes = [
-            self.to_episode(e, idx + 1) for idx, e in enumerate(sorted(response.episodes, key=lambda x: x.number))
-        ]
+        live_episodes = [e for e in response.episodes if not e.is_deleted]
+        episodes = [self.to_episode(e, idx + 1) for idx, e in enumerate(sorted(live_episodes, key=lambda x: x.number))]
         return Season(
             key=str(response.number),
             title=response.title,

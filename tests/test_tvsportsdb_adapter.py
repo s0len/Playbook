@@ -239,3 +239,46 @@ class TestTVSportsDBAdapter:
         assert season.episodes[0].index == 1
         assert season.episodes[1].index == 2
         assert season.episodes[2].index == 3
+
+    def test_soft_deleted_episodes_are_dropped(self) -> None:
+        """A tombstone keeps its title, so it must not reach the matcher.
+
+        Mirrors motogp-2026 round 22 as the API served it: the live Sprint at 6 and a
+        soft-deleted Sprint from a superseded sync at 22.
+        """
+        adapter = TVSportsDBAdapter()
+        response = SeasonResponse(
+            id=1,
+            show_id=1,
+            number=22,
+            title="Valencia Grand Prix",
+            sort_title="Valencia Grand Prix",
+            episodes=[
+                EpisodeResponse(id=9118, season_id=1, number=22, title="Sprint", is_deleted=True),
+                EpisodeResponse(id=18371, season_id=1, number=6, title="Sprint"),
+                EpisodeResponse(id=18373, season_id=1, number=8, title="Race"),
+            ],
+        )
+
+        season = adapter.to_season(response, index=22)
+
+        assert [(e.title, e.display_number) for e in season.episodes] == [("Sprint", 6), ("Race", 8)]
+        assert [e.index for e in season.episodes] == [1, 2]
+
+    def test_soft_deleted_seasons_are_dropped(self) -> None:
+        """A soft-deleted season must not be offered to the season selector."""
+        adapter = TVSportsDBAdapter()
+        response = ShowResponse(
+            id=1,
+            slug="motogp-2026",
+            title="MotoGP 2026",
+            sort_title="MotoGP 2026",
+            seasons=[
+                SeasonResponse(id=2, show_id=1, number=2, title="Gone", sort_title="Gone", is_deleted=True),
+                SeasonResponse(id=1, show_id=1, number=1, title="Thailand", sort_title="Thailand"),
+            ],
+        )
+
+        show = adapter.to_show(response)
+
+        assert [s.title for s in show.seasons] == ["Thailand"]

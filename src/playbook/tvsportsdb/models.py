@@ -20,6 +20,7 @@ class EpisodeResponse(BaseModel):
     url_poster: str | None = None
     originally_available: date | None = None
     aliases: list[str] = Field(default_factory=list)
+    is_deleted: bool = False
 
 
 class SeasonResponse(BaseModel):
@@ -35,6 +36,7 @@ class SeasonResponse(BaseModel):
     summary: str | None = None
     url_poster: str | None = None
     aliases: list[str] = Field(default_factory=list)
+    is_deleted: bool = False
     episodes: list[EpisodeResponse] = Field(default_factory=list)
 
 
