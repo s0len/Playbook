@@ -109,6 +109,7 @@ def _tokens_match(candidate: str, target: str) -> bool:
             "hdr",
             "hlg",
             "f1tv",
+            "motogptv",
             "fightbb",
         )
         if any(suffix.startswith(marker) for marker in noisy_suffix_markers):
@@ -391,9 +392,15 @@ def select_episode(
 
     # Round-based episode resolution fallback for racing content
     # When session doesn't match episode title (e.g., "Race" vs "The Thermal Club IndyCar Grand Prix"),
-    # fallback to finding episode by round number with optional location fuzzy matching
+    # fallback to finding episode by round number with optional location fuzzy matching.
+    #
+    # Not when the round already chose the season and that season holds several sessions:
+    # the round number then says nothing about which session this is, and reading it as an
+    # episode number files every unresolved MotoGP Round 22 session onto episode 22.
+    season_selector = pattern_config.season_selector
+    round_chose_season = season_selector.mode == "round" and (season_selector.group or "round") == "round"
     round_value = match_groups.get("round")
-    if round_value:
+    if round_value and not (round_chose_season and len(season.episodes) > 1):
         try:
             round_number = int(round_value)
             location_value = match_groups.get("location")

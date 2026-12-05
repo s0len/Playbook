@@ -13,6 +13,11 @@ if TYPE_CHECKING:
 
 LOGGER = logging.getLogger(__name__)
 
+# Bump when the cached response shape changes. Entries are stored as dumped models, so
+# one written before a field existed reads back with that field's default - and a 304
+# keeps it alive indefinitely. v2: episodes and seasons carry `is_deleted`.
+CACHE_LAYOUT_VERSION = 2
+
 
 class TVSportsDBCache:
     """SQLite-backed cache for TVSportsDB API responses.
@@ -36,7 +41,7 @@ class TVSportsDBCache:
 
     def _make_key(self, category: str, identifier: str) -> str:
         """Build a cache key from category and identifier."""
-        return f"{category}/{identifier}"
+        return f"v{CACHE_LAYOUT_VERSION}/{category}/{identifier}"
 
     # --- Show methods ---
 
@@ -257,7 +262,7 @@ class TVSportsDBCache:
         # Delete the show
         self._store.delete(self._make_key("shows", slug))
         # Delete all seasons for this show
-        self._store.invalidate_by_prefix(f"seasons/{slug}_")
+        self._store.invalidate_by_prefix(self._make_key("seasons", f"{slug}_"))
 
     def invalidate_by_sport(self, sport_slug: str) -> int:
         """Invalidate all cached data for a sport.
@@ -270,9 +275,9 @@ class TVSportsDBCache:
         """
         count = 0
         # Delete shows matching this slug
-        count += self._store.invalidate_by_prefix(f"shows/{sport_slug}")
+        count += self._store.invalidate_by_prefix(self._make_key("shows", sport_slug))
         # Delete seasons matching this slug
-        count += self._store.invalidate_by_prefix(f"seasons/{sport_slug}_")
+        count += self._store.invalidate_by_prefix(self._make_key("seasons", f"{sport_slug}_"))
         # Delete team aliases
         count += self._store.delete(self._make_key("team_aliases", sport_slug))
         return count

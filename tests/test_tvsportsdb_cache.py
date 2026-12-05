@@ -98,7 +98,7 @@ class TestTVSportsDBCache:
         conn = cache._store._get_connection()
         conn.execute(
             "UPDATE metadata_cache SET expires_at = ? WHERE key = ?",
-            (old_time.isoformat(), "shows/test-show"),
+            (old_time.isoformat(), cache._make_key("shows", "test-show")),
         )
         conn.commit()
 
@@ -121,7 +121,7 @@ class TestTVSportsDBCache:
         conn = cache._store._get_connection()
         conn.execute(
             "UPDATE metadata_cache SET expires_at = ? WHERE key = ?",
-            (future_time.isoformat(), "shows/test-show"),
+            (future_time.isoformat(), cache._make_key("shows", "test-show")),
         )
         conn.commit()
 
@@ -186,7 +186,7 @@ class TestTVSportsDBCache:
             "INSERT OR REPLACE INTO metadata_cache (key, content, etag, last_modified, fetched_at, expires_at) "
             "VALUES (?, ?, ?, ?, ?, ?)",
             (
-                "shows/broken",
+                cache._make_key("shows", "broken"),
                 json.dumps({"garbage": True, "not_a_show": [1, 2, 3]}),
                 None,
                 None,
@@ -209,7 +209,14 @@ class TestTVSportsDBCache:
         conn.execute(
             "INSERT OR REPLACE INTO metadata_cache (key, content, etag, last_modified, fetched_at, expires_at) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            ("shows/bad-model", json.dumps({"wrong_field": True}), None, None, now.isoformat(), expires.isoformat()),
+            (
+                cache._make_key("shows", "bad-model"),
+                json.dumps({"wrong_field": True}),
+                None,
+                None,
+                now.isoformat(),
+                expires.isoformat(),
+            ),
         )
         conn.commit()
 

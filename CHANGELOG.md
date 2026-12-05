@@ -1,3 +1,10 @@
+## [2.25.1] - 2026-12-05
+
+### Fixed
+- **MotoGP releases from MWR's higher-quality beta were filed onto the wrong episode.** Names such as `MotoGP.2026.Round22.Spain.Valencia.Sprint.MOTOGPTV.WEB-DL.1080p.H264.English-MWR` carry a `MOTOGPTV` source tag after the session. It stayed in the session capture, and because session truncation only drops leading words, plain `Sprint` was never tried. With no session resolved, the round-number fallback read `Round22` as episode 22. Every session of a weekend, the race included, then landed on whatever sat at episode 22 (on TVSportsDB, a soft-deleted Sprint). `MOTOGPTV` is now excluded from the MotoGP DNU and MWR session captures and treated as a noise token like `F1TV`, and those files resolve to their own session.
+- The round-number episode fallback no longer runs when the round already chose the season and that season holds more than one session. The round then says nothing about which session a file is, so the fallback could only mis-file it. Such a file is now reported as unmatched instead.
+- Soft-deleted seasons and episodes served by the TVSportsDB API are no longer matched against. A tombstone keeps its title, so a superseded duplicate could win a match over the live row. The TVSportsDB response cache keys gain a layout version, so seasons cached before this change, which lack the deleted flag, are fetched again rather than kept alive by `304 Not Modified`.
+
 ## [2.25.0] - 2026-11-20
 
 ### Fixed
