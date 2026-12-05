@@ -17,6 +17,7 @@ from ..session_index import SessionLookupIndex
 NOISE_TOKENS = (
     "f1live",
     "f1tv",
+    "motogptv",
     "f1kids",
     "sky",
     "intl",
