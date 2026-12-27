@@ -1,3 +1,9 @@
+## [2.25.2] - 2026-12-27
+
+### Fixed
+- **Files kept their old number when only episode numbers changed on TVSportsDB.** The metadata fingerprint took a shortcut when the show document was unchanged, but that document lists its seasons without their episodes. A renumbering inside a season was therefore never noticed, and Plex showed the file as whatever event had taken over the number. The shortcut now covers every season and episode.
+- **Library files whose download is gone now follow their episode too.** A metadata change removes every record of the sport so its files are processed again. For a file whose source had been deleted that lost the record, and the library file stayed on the old number for good. Such records are now kept, and the library file is renamed when the source's name matches another episode number. An existing file is never replaced, and a file that no longer matches stays where it is.
+
 ## [2.25.1] - 2026-12-05
 
 ### Fixed
