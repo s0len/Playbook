@@ -12,7 +12,7 @@ Every Playbook deployment runs from a single YAML file. Start by copying `config
 | `dry_run` | When `true`, logs intent but skips filesystem writes. | `false` |
 | `link_mode` | Default link behavior: `hardlink`, `copy`, or `symlink`. | `hardlink` |
 | `use_default_sports` | Auto-enable all built-in sports. Set `false` to only use explicitly defined sports. | `true` |
-| `disabled_sports` | List of sport base IDs to exclude from defaults (e.g., `[formula_e, moto2]`). | `[]` |
+| `disabled_sports` | List of sport base IDs to exclude from defaults (e.g., `[formula_e, moto2]`). The id of a [season Playbook found itself](#new-seasons), such as `ufc_2027`, works too. | `[]` |
 | `file_watcher.enabled` | Keeps Playbook running and reacts to filesystem events. | `false` |
 | `file_watcher.paths` | Directories to observe; defaults to `source_dir` when empty. | `[]` |
 | `file_watcher.include` / `ignore` | Glob filters to allow/skip events (e.g., ignore `*.part`). | `[]` / `["*.part","*.tmp"]` |
@@ -299,13 +299,18 @@ A sport whose seasons are separate shows on TVSportsDB does not need a new varia
 | `show_slug` | The name of a season's show. `{year}` is required and becomes the suffix of the sport id (`ufc_2027`). `{previous_year}` and `{next_year}` cover shows that span two years, such as `nhl-{year}-{next_year}`. |
 | `pin_year` | Set to `true` if the year in a file name is always `{year}`. The default is `false`. |
 
-Playbook reads the list of shows once per `tvsportsdb.ttl_hours`, however many sports use it. A new season inherits everything from the last variant in the list. The built-in entries for Formula E, UFC, NFL, NBA, NHL, Premier League, Champions League and ISU Figure Skating have `season_discovery`. An entry of your own with the same `id` replaces the built-in one, and then finds new seasons only if you add the key.
+Playbook reads the list of shows once per `tvsportsdb.ttl_hours`, however many sports use it. A new season inherits everything from the last variant in the list. The built-in entries for Formula E, UFC, NFL, NBA, NHL, Premier League, Champions League and ISU Figure Skating have `season_discovery`. An entry of your own with the same `id` replaces the built-in one, and then finds new seasons only if you add the key. `season_discovery` cannot be combined with `show_slug_template`.
 
-**Which season gets a file.** The date in the name must fit the date of the event on TVSportsDB, give or take a few days. With only a year in the name, the event must have been held that year. With a year and a round, both must fit. Playbook leaves the file unmatched, with the reason in the log, when:
+Playbook does not add a show that any of your sports already uses, or one that you have switched off: with `disabled_sports: [ufc_2027]`, or with an entry that has that `id` or `show_slug` and `enabled: false`.
+
+**Which season gets a file.** The date in the name must fit the date of the event on TVSportsDB, give or take two days. With only a year in the name, the event must have been held that year. With a year and a round, both must fit. Playbook leaves the file unmatched, with the reason in the log, when:
 
 - it fits two seasons equally well
 - it has no full date, and another season of the sport could not be loaded
-- the same two teams meet twice that day, and the name does not say who is at home (`A at B` or `A @ B` does, `A vs B` does not)
+- it has no date or round, and the two teams meet more than once that year
+- the same two teams meet twice that day, or the day before and the day after, and the name does not say who is at home (`A at B` or `A @ B` does, `A vs B` does not)
+
+**Which game gets a file.** Both teams in the name must be the teams of the game, for every sport with games between two teams. When they meet several times within a few days, as in a playoff series, the closest date decides. If Playbook knows only one of the two team names, a sport with `season_discovery` also needs the exact date.
 
 ## Validation Workflow
 

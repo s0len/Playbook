@@ -352,7 +352,9 @@ def test_new_season_is_used_as_soon_as_it_exists(service, caplog) -> None:
 
     assert _numbers(service.library()) == {name: "UFC 2027 - S03E03"}
     assert (
-        sum("Season Added" in record.getMessage() and "ufc-2027" in record.getMessage() for record in caplog.records)
+        sum(
+            "New Season Found" in record.getMessage() and "ufc-2027" in record.getMessage() for record in caplog.records
+        )
         == 1
     )
 
@@ -413,3 +415,172 @@ def test_records_from_before_nhl_2026_27_do_not_move_files(service, gone) -> Non
     service.run()
 
     assert service.library() == before
+
+
+def test_show_under_another_id_is_not_added_again(service) -> None:
+    own = "[{id: my_ufc, name: Mine, show_slug: ufc-2027, pattern_sets: [ufc]}]"
+
+    processor = service.run(sports=own)
+
+    assert [sport.id for sport in processor.config.sports if sport.show_slug == "ufc-2027"] == ["my_ufc"]
+
+
+def test_show_that_a_template_covers_is_not_added(service) -> None:
+    own = "[{id: my_ufc, name: Mine, show_slug_template: 'ufc-{year}', pattern_sets: [ufc]}]"
+
+    processor = service.run(sports=own)
+
+    assert not [sport.id for sport in processor.config.sports if sport.show_slug == "ufc-2027"]
+
+
+@pytest.mark.parametrize(
+    "sport",
+    ["{id: ufc_2027, name: Off, enabled: false}", "{id: x, name: Off, enabled: false, show_slug: ufc-2027}"],
+)
+def test_switched_off_season_stays_off(service, sport) -> None:
+    processor = service.run("UFC.336.Van.vs.Kape.PPV.1080p.WEB.h264-VERUM.mkv", sports=f"[{sport}]")
+
+    assert "ufc-2027" not in {sport.show_slug for sport in processor.config.sports}
+    assert service.library() == {}
+
+
+def test_disabled_sports_covers_found_seasons(service) -> None:
+    path = service.root / "config.yaml"
+    service.config()
+    path.write_text(path.read_text().replace("settings:\n", "settings:\n  disabled_sports: [ufc_2027]\n"))
+
+    sports = Processor(load_config(path), enable_notifications=False)._load_sports()
+
+    assert sports
+    assert "ufc-2027" not in {runtime.sport.show_slug for runtime in sports}
+
+
+def test_template_and_discovery_together_are_refused(service) -> None:
+    own = "[{id: x, name: X, show_slug_template: 'ufc-{year}', season_discovery: {show_slug: 'ufc-{year}'}}]"
+
+    with pytest.raises(ValueError, match="either season_discovery or show_slug_template"):
+        service.config(own)
+
+
+def test_new_settings_are_complete_when_they_are_published(service, monkeypatch) -> None:
+    processor = service.run()
+    monkeypatch.setattr(type(processor._dynamic_loader), "saved_show_slugs", lambda _: list(service.shows))
+    published = []
+    monkeypatch.setattr(
+        Processor,
+        "__setattr__",
+        lambda self, name, value: (
+            published.append({sport.id for sport in value.sports}) if name == "config" else None,
+            object.__setattr__(self, name, value),
+        )[1],
+    )
+
+    processor.replace_config(service.config())
+
+    assert len(published) == 1
+    assert "ufc_2027" in published[0]
+
+
+LEAGUES = [
+    _show(
+        "nba-2025-2026",
+        "NBA 2025-2026",
+        [
+            (
+                13,
+                "Week 13",
+                [
+                    ("Boston Celtics at Miami Heat", "2026-01-15"),
+                    ("Boston Celtics at Miami Heat", "2026-01-17"),
+                    ("Utah Jazz at Dallas Mavericks", "2026-01-15"),
+                    ("Detroit Pistons at New York Knicks", "2026-01-16"),
+                ],
+            ),
+            (16, "Week 16", [("New York Knicks at Detroit Pistons", "2026-02-06")]),
+            (20, "Week 20", [("Utah Jazz at Dallas Mavericks", "2026-03-06")]),
+        ],
+    ),
+    _show(
+        "nba-2026-2027",
+        "NBA 2026-2027",
+        [
+            (4, "Week 4", [("New York Knicks at Detroit Pistons", "2026-11-13")]),
+            (20, "Week 20", [("Utah Jazz at Dallas Mavericks", "2027-03-05")]),
+        ],
+    ),
+    _show(
+        "nfl-2025",
+        "NFL 2025",
+        [
+            (5, "Week 5", [("Dallas Cowboys at New York Jets", "2025-10-05")]),
+            (12, "Week 12", [("New England Patriots at Miami Dolphins", "2025-11-23")]),
+            (18, "Week 18", [("Miami Dolphins at New England Patriots", "2026-01-04")]),
+        ],
+    ),
+    _show("nfl-2026", "NFL 2026", [(3, "Week 3", [("Miami Dolphins at New England Patriots", "2026-09-27")])]),
+    _show(
+        "english-premier-league-2025-2026",
+        "English Premier League 2025-2026",
+        [
+            (3, "Matchweek 3", [("Manchester United vs Fulham", "2025-08-30")]),
+            (19, "Matchweek 19", [("Sunderland vs Manchester City", "2026-01-01")]),
+        ],
+    ),
+    _show(
+        "english-premier-league-2026-2027",
+        "English Premier League 2026-2027",
+        [
+            (2, "Matchweek 2", [("Bournemouth vs Everton", "2026-08-29"), ("Brentford vs Fulham", "2026-08-29")]),
+            (19, "Matchweek 19", [("Sunderland vs Hull City", "2027-01-02")]),
+            (27, "Matchweek 27", [("Hull City vs Manchester City", "2027-02-27")]),
+            (38, "Matchweek 38", [("Manchester United vs Fulham", "2027-05-30")]),
+        ],
+    ),
+]
+
+GAMES = {
+    # Another game: one of the two teams plays someone else that day
+    "EPL.2026.08.29.Everton.vs.Brentford.1080p50.x264.EN.SKY.mkv": None,
+    "NFL.2025.10.05.Dallas.Cowboys.Vs.San.Francisco.49ers.720p.WEB.mkv": None,
+    "NBA.2026.01.15.Celtics.vs.Mavericks.1080p.WEB.h264-X.mkv": None,
+    # The same teams again two days later
+    "NBA.2026.01.15.Celtics.vs.Heat.1080p.WEB.h264-X.mkv": "NBA 2025-2026 - S13E01",
+    "NBA.2026.01.17.Celtics.vs.Heat.1080p.WEB.h264-X.mkv": "NBA 2025-2026 - S13E02",
+    "NBA.2026.01.16.Celtics.vs.Heat.1080p.WEB.h264-X.mkv": None,
+    # A team name that is not on any list, on the day the other team plays
+    "NBA.2026.01.15.Uta.Vs.Mavericks.1080p.WEB.h264-X.mkv": "NBA 2025-2026 - S13E03",
+    # No date, but a year and a round
+    "NFL.2025.Week.18.Miami.Dolphins.vs.New.England.Patriots.1080p.mkv": "NFL 2025 - S18E01",
+    "NBA.2026.Week.16.New.York.Knicks.vs.Detroit.Pistons.1080p.mkv": "NBA 2025-2026 - S16E01",
+    "EPL 2026 2027 Week 38 Manchester United vs Fulham 1080p.mkv": "English Premier League 2026-2027 - S38E01",
+    "NFL.2025.12.Miami.Dolphins.vs.New.England.Patriots.1080p.mkv": "NFL 2025 - S12E01",
+    # The same teams in the same round of both seasons, and a year that fits either
+    "NBA.2026.Week.20.Utah.Jazz.vs.Dallas.Mavericks.1080p.mkv": None,
+    # A year only, and the teams meet more than once in it
+    "NBA.2026.New.York.Knicks.vs.Detroit.Pistons.1080p.mkv": None,
+    # Clubs that share a word
+    "EPL.2026.19.Sunderland.vs.Hull.City.1080p.mkv": "English Premier League 2026-2027 - S19E01",
+    "EPL.2027.27.Hull.City.vs.Manchester.City.1080p.mkv": "English Premier League 2026-2027 - S27E01",
+    "EPL.2027.19.Manchester.United.vs.City.1080p.mkv": None,
+}
+
+
+def test_games_are_told_apart_by_teams_date_and_round(service) -> None:
+    service.shows = {show.key: show for show in LEAGUES}
+
+    service.run(*GAMES)
+
+    placed = _numbers(service.library())
+    assert {name: placed.get(name) for name in GAMES} == GAMES
+
+
+def test_own_league_never_gets_another_game(service) -> None:
+    own = "[{id: mine, name: Mine, show_slug: nba-2025-2026, pattern_sets: [nba]}]"
+    service.shows = {show.key: show for show in LEAGUES}
+    right = "NBA RS 2026 Boston Celtics vs Miami Heat 17 01 1080pEN60fps.mkv"
+    between = "NBA RS 2026 Boston Celtics vs Miami Heat 16 01 1080pEN60fps.mkv"
+    another = "NBA RS 2026 Boston Celtics vs Dallas Mavericks 15 01 1080pEN60fps.mkv"
+
+    service.run(right, between, another, sports=own)
+
+    assert _numbers(service.library()) == {right: "NBA 2025-2026 - S13E02"}

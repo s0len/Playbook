@@ -96,7 +96,7 @@ class Processor:
             settings, settings.cache_dir, metadata_fingerprints=self.metadata_fingerprints
         )
 
-        self._add_seasons(self._dynamic_loader.saved_show_slugs())
+        self._add_seasons(self._dynamic_loader.saved_show_slugs(), config)
 
         # Mutable processing state (reset between runs)
         self._state = ProcessingState()
@@ -105,8 +105,8 @@ class Processor:
 
     def replace_config(self, new_config: AppConfig) -> None:
         """Use a new configuration, with the seasons that are already known."""
+        self._add_seasons(self._dynamic_loader.saved_show_slugs(), new_config)
         self.config = new_config
-        self._add_seasons(self._dynamic_loader.saved_show_slugs())
 
     def reload_services(self, new_config: AppConfig) -> None:
         """Reload services after configuration changes.
@@ -242,16 +242,27 @@ class Processor:
         Returns:
             List of successfully loaded SportRuntime objects
         """
-        client = self._dynamic_loader.client_for(self.config.settings)
-        if any(sport.season_discovery for sport in self.config.sports):
-            self._add_seasons(client.list_show_slugs())
+        config = self.config
+        client = self._dynamic_loader.client_for(config.settings)
+        if any(sport.season_discovery for sport in config.sports):
+            known = {sport.id for sport in config.sports}
+            self._add_seasons(client.list_show_slugs(), config)
+            for sport in config.sports:
+                if sport.id not in known:
+                    LOGGER.info(self._format_log("New Season Found", {"Sport": sport.name, "Show": sport.show_slug}))
 
+        sports = config.sports
         result = load_sports(
-            sports=self.config.sports,
-            settings=self.config.settings,
+            sports=sports,
+            settings=config.settings,
             metadata_fingerprints=self.metadata_fingerprints,
             client=client,
         )
+        loaded = {runtime.sport.id for runtime in result.runtimes}
+        self._state.missing_seasons = {}
+        for sport in sports:
+            if sport.season_discovery and sport.id not in loaded:
+                self._state.missing_seasons.setdefault(sport.base_id, []).append(sport.show_slug)
 
         # Unpack results into processing state
         self._state.metadata_changed_sports = result.changed_sports
@@ -260,14 +271,10 @@ class Processor:
 
         return result.runtimes
 
-    def _add_seasons(self, show_slugs: list[str]) -> None:
+    @staticmethod
+    def _add_seasons(show_slugs: list[str], config: AppConfig) -> None:
         """Add the seasons TVSportsDB has to the configured sports."""
-        known = {sport.id for sport in self.config.sports}
-        sports = add_discovered_seasons(self.config.sports, show_slugs)
-        for sport in sports:
-            if sport.id not in known:
-                LOGGER.info(self._format_log("Season Added", {"Sport": sport.name, "Show": sport.show_slug}))
-        self.config.sports = sports
+        config.sports = add_discovered_seasons(config.sports, show_slugs, config.switched_off)
 
     def clear_metadata_cache(self) -> None:
         """Clear the TVSportsDB metadata cache (both in-memory and SQLite)."""
@@ -867,22 +874,27 @@ class Processor:
         if sport.season_discovery is None or fit is None:
             return None
 
-        loaded = {other.sport.id for other in runtimes}
-        missing = [
-            other.show_slug for other in self.config.sports if other.base_id == sport.base_id and other.id not in loaded
-        ]
+        missing = self._state.missing_seasons.get(sport.base_id)
         if fit < SeasonFit.CONFIRMED and missing:
             return "warning", f"May belong to {', '.join(missing)}, which could not be loaded"
 
         for other in runtimes:
             if other is runtime or other.sport.base_id != sport.base_id or other.show.key == runtime.show.key:
                 continue
+            unclear: list[SeasonFit] = []
             rival = match_file_to_episode(
-                filename, other.sport, other.show, other.patterns, suppress_warnings=True, relative_path=relative_path
+                filename,
+                other.sport,
+                other.show,
+                other.patterns,
+                suppress_warnings=True,
+                relative_path=relative_path,
+                unclear=unclear,
             )
-            if rival is None or rival["season_fit"] < fit:
+            rival_fit = rival["season_fit"] if rival else max(unclear, default=SeasonFit.CONTRADICTED)
+            if rival_fit is SeasonFit.CONTRADICTED or rival_fit < fit:
                 continue
-            if rival["season_fit"] > fit:
+            if rival_fit > fit:
                 return "ignored", f"Fits {other.show.title} better"
             return "warning", f"Fits both {runtime.show.title} and {other.show.title}"
         return None

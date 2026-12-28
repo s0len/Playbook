@@ -495,7 +495,7 @@ def test_show_list_reads_every_page_once(tmp_path, monkeypatch, shows) -> None:
     assert len(api.requests) == -(-shows // 100)
 
 
-@pytest.mark.parametrize("status", [None, 502, 503, 522, 500])
+@pytest.mark.parametrize("status", [None, 429, 502, 503, 522, 500, 304])
 def test_saved_answers_are_used_when_the_api_fails(tmp_path, monkeypatch, status) -> None:
     api = Api(tmp_path, monkeypatch, ttl_hours=0)
     slugs, show = api.client.list_show_slugs(), api.client.get_show("show-1")
@@ -516,9 +516,10 @@ def test_empty_show_list_does_not_replace_the_saved_one(tmp_path, monkeypatch) -
     assert api.client.list_show_slugs() == slugs
 
 
-def test_outage_is_reported_once_and_not_hammered(tmp_path, monkeypatch, caplog) -> None:
+@pytest.mark.parametrize("status", [None, 429, 503])
+def test_outage_is_reported_once_and_not_hammered(tmp_path, monkeypatch, caplog, status) -> None:
     api = Api(tmp_path, monkeypatch)
-    api.status = None
+    api.status = status
 
     with caplog.at_level(logging.INFO):
         for hour in range(3):
@@ -534,6 +535,20 @@ def test_outage_is_reported_once_and_not_hammered(tmp_path, monkeypatch, caplog)
         assert api.client.list_show_slugs() == api.shows
 
     assert [record.levelname for record in caplog.records if "be reached" in record.getMessage()] == ["WARNING", "INFO"]
+
+
+@pytest.mark.parametrize(("wanted", "waits"), [("2", 2), ("86400", 30), ("Wed, 21 Oct 2026 07:28:00 GMT", 1)])
+def test_rate_limit_wait_is_bounded(tmp_path, monkeypatch, wanted, waits) -> None:
+    api = Api(tmp_path, monkeypatch)
+    slept: list[float] = []
+    monkeypatch.setattr("playbook.tvsportsdb.client.time.sleep", slept.append)
+    answers = [httpx2.Response(429, headers={"Retry-After": wanted})]
+    api.client._client = httpx2.Client(
+        transport=httpx2.MockTransport(lambda request: answers.pop() if answers else api._answer(request))
+    )
+
+    assert api.client.list_show_slugs() == api.shows
+    assert slept == [waits]
 
 
 def test_missing_show_is_not_an_outage(tmp_path, monkeypatch) -> None:

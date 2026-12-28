@@ -1951,6 +1951,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: uefa_champions_league
+          home_team_first: true
 
       - description: UEFA Champions League dot releases
         # Example: UEFA.Champions.League.2026.Knockout.Round.Borussia.vs.Atalanta.1080pEN60fps.mkv
@@ -1964,6 +1965,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: uefa_champions_league
+          home_team_first: true
           fallback_matchup_season: true
         session_aliases: &uefa_cl_aliases
           AS Monaco vs Galatasaray:
@@ -3989,6 +3991,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: uefa_champions_league
+          home_team_first: true
           fallback_matchup_season: true
         session_aliases: *uefa_cl_aliases
 
@@ -4004,6 +4007,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: uefa_champions_league
+          home_team_first: true
 
       - description: UEFA Champions League round-based spaced releases
         # Example: UEFA Champions League 2026 R7 Chelsea vs Pafos FC 1080pEN50fps.mkv
@@ -4017,6 +4021,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: uefa_champions_league
+          home_team_first: true
 
       - description: Champions League spaced releases without UEFA prefix
         # Example: Champions League Playoff 2026 Benfica vs Real Madrid 1st leg 17 02 1080pEN60fps.mkv
@@ -4031,6 +4036,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: uefa_champions_league
+          home_team_first: true
         session_aliases: *uefa_cl_aliases
 
       - description: Champions League CL-prefixed with trailing dotted date
@@ -4047,6 +4053,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: uefa_champions_league
+          home_team_first: true
         session_aliases: *uefa_cl_aliases
 
       - description: UCL abbreviated with date and matchday
@@ -4061,6 +4068,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: uefa_champions_league
+          home_team_first: true
 
       - description: UCL abbreviated with date only (no matchday)
         # Example: UCL.2026.01.28.Liverpool.vs.Qarabag.1080p50.x264.EN.TNT.mp4
@@ -4074,6 +4082,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: uefa_champions_league
+          home_team_first: true
 
   # ------------------------------------------------------------------
   # Premier League releases
@@ -4102,6 +4111,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: premier_league
+          home_team_first: true
           fallback_matchup_season: true
         destination_root_template: "{show_title}"
         season_dir_template: "{season_number:02d} {season_title}"
@@ -4121,6 +4131,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: premier_league
+          home_team_first: true
           fallback_matchup_season: true
         destination_root_template: "{show_title}"
         season_dir_template: "{season_number:02d} {season_title}"
@@ -4137,6 +4148,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: premier_league
+          home_team_first: true
           fallback_matchup_season: true
         destination_root_template: "{show_title}"
         season_dir_template: "{season_number:02d} {season_title}"
@@ -4153,6 +4165,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: premier_league
+          home_team_first: true
           fallback_matchup_season: true
         destination_root_template: "{show_title}"
         season_dir_template: "{season_number:02d} {season_title}"
@@ -4170,6 +4183,7 @@ pattern_sets:
           allow_fallback_to_title: true
         metadata_filters:
           team_alias_map: premier_league
+          home_team_first: true
           fallback_matchup_season: true
         destination_root_template: "{show_title}"
         season_dir_template: "{season_number:02d} {season_title}"

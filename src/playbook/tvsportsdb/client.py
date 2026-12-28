@@ -29,10 +29,11 @@ API_BASE_URL = "https://api.tvsportsdb.com/api/v1"
 
 MAX_RETRIES = 3
 RETRY_BACKOFF = 1.0
+MAX_RETRY_AFTER = 30
 
 # After a failed connection, answer from saved data for this long before trying again
 OUTAGE_PAUSE_SECONDS = 300.0
-UNREACHABLE_STATUS_CODES = frozenset({502, 503, 504, *range(520, 528), 530})
+UNREACHABLE_STATUS_CODES = frozenset({429, 502, 503, 504, *range(520, 528), 530})
 
 SHOW_LIST_PAGE_SIZE = 100
 
@@ -179,10 +180,13 @@ class TVSportsDBClient:
                     raise TVSportsDBNotFoundError(f"Resource not found: {path}")
                 if response.status_code == 429:
                     # Rate limited - wait and retry
-                    retry_after = int(response.headers.get("Retry-After", backoff))
-                    LOGGER.warning("Rate limited, waiting %d seconds", retry_after)
-                    time.sleep(retry_after)
-                    backoff = min(backoff * 2, 30.0)
+                    wanted = response.headers.get("Retry-After", "")
+                    retry_after = min(int(wanted), MAX_RETRY_AFTER) if wanted.isdigit() else backoff
+                    last_exception = TVSportsDBUnreachableError("Too many requests (429)")
+                    if attempt < MAX_RETRIES - 1:
+                        LOGGER.debug("Rate limited, waiting %d seconds", retry_after)
+                        time.sleep(retry_after)
+                        backoff = min(backoff * 2, 30.0)
                     continue
                 response.raise_for_status()
                 return response
@@ -202,7 +206,7 @@ class TVSportsDBClient:
                     backoff = min(backoff * 2, 30.0)
 
         message = f"Failed to fetch {path} after {MAX_RETRIES} attempts"
-        if isinstance(last_exception, httpx2.RequestError) or (
+        if isinstance(last_exception, (httpx2.RequestError, TVSportsDBUnreachableError)) or (
             isinstance(last_exception, httpx2.HTTPStatusError)
             and last_exception.response.status_code in UNREACHABLE_STATUS_CODES
         ):
@@ -430,7 +434,7 @@ class TVSportsDBClient:
             while True:
                 params = {"skip": len(slugs), "limit": SHOW_LIST_PAGE_SIZE}
                 response = self._request("GET", "/shows", params=params)
-                page = response.json()
+                page = response.json() if response is not None else {}
                 slugs.extend(str(show["slug"]) for show in page["items"])
                 if not page["items"] or len(slugs) >= page["total"]:
                     break

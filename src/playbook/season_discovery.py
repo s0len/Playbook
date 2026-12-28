@@ -25,14 +25,21 @@ def season_year(template: str, slug: str) -> int | None:
     return year
 
 
-def add_discovered_seasons(sports: Iterable[SportConfig], show_slugs: Iterable[str]) -> list[SportConfig]:
+def add_discovered_seasons(
+    sports: Iterable[SportConfig], show_slugs: Iterable[str], switched_off: Iterable[str] = ()
+) -> list[SportConfig]:
     """Return the configured sports, each followed by its seasons found among the show slugs.
 
     Seasons from an earlier call are worked out again, so a show that is gone disappears.
+    A show that any configured sport uses is left to that sport.
+
+    Args:
+        switched_off: Sport ids and show slugs that must not be added
     """
     configured = [sport for sport in sports if not sport.discovered]
     slugs = sorted(set(show_slugs))
-    known_ids = {sport.id for sport in configured}
+    taken = {sport.id for sport in configured} | {sport.show_slug for sport in configured} | set(switched_off)
+    templates = [sport.show_slug_template for sport in configured if sport.show_slug_template]
     newest = {sport.base_id: sport for sport in configured if sport.season_discovery is not None}
 
     result: list[SportConfig] = []
@@ -40,12 +47,13 @@ def add_discovered_seasons(sports: Iterable[SportConfig], show_slugs: Iterable[s
         result.append(sport)
         if newest.get(sport.base_id) is not sport:
             continue
-        listed = {other.show_slug for other in configured if other.base_id == sport.base_id}
         found: list[SportConfig] = []
         for slug in slugs:
             year = season_year(sport.season_discovery.show_slug, slug)
             sport_id = f"{sport.base_id}_{year}"
-            if year is None or slug in listed or sport_id in known_ids:
+            if year is None or slug in taken or sport_id in taken:
+                continue
+            if any(season_year(template, slug) is not None for template in templates):
                 continue
             found.append(
                 replace(

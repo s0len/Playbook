@@ -501,7 +501,7 @@ def find_episode_across_seasons(
     match_groups: dict[str, str],
     *,
     exclude_season: Season | None = None,
-    accept: Callable[[Season, Episode, dict[str, str]], Episode | None] | None = None,
+    accept: Callable[[Season, Episode, dict[str, str]], tuple[Season, Episode] | None] | None = None,
     trace_enabled: bool = False,
 ) -> tuple[Season, Episode, dict[str, str], SessionLookupIndex, dict[str, Any] | None] | None:
     """Search for an episode across all seasons in a show.
@@ -514,7 +514,7 @@ def find_episode_across_seasons(
         show: Show to search across
         match_groups: Regex capture groups
         exclude_season: Season to skip (already checked)
-        accept: Returns the episode to use for a candidate, or None to keep looking
+        accept: Returns the season and episode to use for a candidate, or None to keep looking
         trace_enabled: Whether to collect trace information
 
     Returns:
@@ -548,8 +548,9 @@ def find_episode_across_seasons(
             # Right matchup, wrong occurrence of it - keep looking.
             continue
         if accept is not None:
-            episode = accept(candidate, episode, candidate_groups)
-            if episode is None:
+            accepted = accept(candidate, episode, candidate_groups)
+            if accepted is None:
                 continue
+            return *accepted, candidate_groups, session_lookup, episode_trace
         return candidate, episode, candidate_groups, session_lookup, episode_trace
     return None

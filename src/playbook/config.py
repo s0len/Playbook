@@ -428,6 +428,7 @@ class Settings:
 class AppConfig:
     settings: Settings
     sports: list[SportConfig]
+    switched_off: frozenset[str] = frozenset()  # Sport ids and show slugs the user has disabled
 
 
 def _build_season_selector(data: dict[str, Any]) -> SeasonSelector:
@@ -594,15 +595,18 @@ def _build_sport_config(
         quality_profile=quality_profile,
         variant_year=variant_year,
         base_id=str(data.get("base_id") or data["id"]),
-        season_discovery=_build_season_discovery(data.get("season_discovery"), data["id"]),
+        season_discovery=_build_season_discovery(data),
     )
 
 
-def _build_season_discovery(data: Any, sport_id: str) -> SeasonDiscovery | None:
+def _build_season_discovery(sport: dict[str, Any]) -> SeasonDiscovery | None:
+    data = sport.get("season_discovery")
     if not data:
         return None
     if not isinstance(data, dict) or "{year}" not in str(data.get("show_slug", "")):
-        raise ValueError(f"Sport '{sport_id}': season_discovery.show_slug must contain {{year}}")
+        raise ValueError(f"Sport '{sport['id']}': season_discovery.show_slug must contain {{year}}")
+    if sport.get("show_slug_template"):
+        raise ValueError(f"Sport '{sport['id']}': use either season_discovery or show_slug_template")
     return SeasonDiscovery(show_slug=str(data["show_slug"]), pin_year=bool(data.get("pin_year", False)))
 
 
@@ -1520,10 +1524,12 @@ def load_config(path: Path) -> AppConfig:
             expanded_sports.append(variant_data)
 
     sports = []
+    switched_off = set(settings.disabled_sports)
     for sport_data in expanded_sports:
         # Skip sports with enabled: false
         if not sport_data.get("enabled", True):
+            switched_off.update(str(sport_data[key]) for key in ("id", "show_slug") if sport_data.get(key))
             continue
         sports.append(_build_sport_config(sport_data, defaults, settings.link_mode, builtin_pattern_sets))
 
-    return AppConfig(settings=settings, sports=sports)
+    return AppConfig(settings=settings, sports=sports, switched_off=frozenset(switched_off))

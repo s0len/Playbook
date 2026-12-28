@@ -35,6 +35,7 @@ class ProcessingState:
         metadata_changed_sports: List of (sport_id, sport_name) for changed metadata
         metadata_change_map: Map of sport_id to metadata change details
         metadata_fetch_stats: Statistics about metadata fetching
+        missing_seasons: Map of base sport id to season shows that could not be loaded
         stale_destinations: Map of source key to old destination path
         stale_records: Map of source key to stale processed file record
         plex_sync_stats: Statistics from Plex sync (if run)
@@ -54,6 +55,7 @@ class ProcessingState:
     metadata_changed_sports: list[tuple[str, str]] = field(default_factory=list)
     metadata_change_map: dict[str, MetadataChangeResult] = field(default_factory=dict)
     metadata_fetch_stats: MetadataFetchStatistics | None = None
+    missing_seasons: dict[str, list[str]] = field(default_factory=dict)
 
     # Stale file handling
     stale_destinations: dict[str, Path] = field(default_factory=dict)
@@ -77,6 +79,7 @@ class ProcessingState:
         self.metadata_changed_sports.clear()
         self.metadata_change_map.clear()
         self.metadata_fetch_stats = None
+        self.missing_seasons.clear()
         self.stale_destinations.clear()
         self.stale_records.clear()
         self.plex_sync_stats = None
