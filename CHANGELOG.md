@@ -1,4 +1,4 @@
-## [Unreleased]
+## [2.26.0] - 2026-12-28
 
 ### Added
 - **New seasons are found on TVSportsDB.** Playbook reads which shows exist and uses a new season of Formula E, UFC, NFL, NBA, NHL, Premier League, Champions League and ISU Figure Skating as soon as it is there, without a new release or a config change. Formula E 2026-27, UFC 2027 and NHL 2026-27 are the first three. This costs one request per `tvsportsdb.ttl_hours`. Sports in your own config keep their meaning, and can use the same mechanism with the new key `season_discovery`. To leave out a season, add its id to `disabled_sports`, for example `ufc_2027`.
