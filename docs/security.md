@@ -54,12 +54,19 @@ gh api repos/zauberzeug/nicegui/security-advisories --jq '.[] | [.ghsa_id, .seve
 
 It does not look at the JavaScript libraries bundled inside NiceGUI either.
 
+### A package that is left out
+
+NiceGUI asks for `meteorjson`, a fork of `orjson`. Version 3.13.0, the only release, has three published advisories and no fix, so `scripts/generate_lockfiles.sh` leaves it out of both lock files. NiceGUI then uses Python's own `json`. This has two consequences:
+
+- Install from the lock files with `--no-deps`. Without it pip stops, because `meteorjson` has no pinned version. The lock files hold every other dependency, so nothing else is missed.
+- Always regenerate them with `make lock` or the script. A plain `pip-compile` adds the package back, and `tests/test_lockfiles.py` then fails.
+
 ### Running locally
 
 Install pip-audit from the locked dev dependencies:
 
 ```bash
-pip install --require-hashes -r requirements-dev.lock
+pip install --require-hashes --no-deps -r requirements-dev.lock
 ```
 
 Scan dependencies:
@@ -265,13 +272,12 @@ pip-audit -r requirements.lock --disable-pip --require-hashes --desc
 
    For a package that is only in the lock files, name it instead:
    ```bash
-   pip-compile --generate-hashes --allow-unsafe --upgrade-package docutils --output-file=requirements.lock requirements.txt
-   pip-compile --generate-hashes --allow-unsafe --upgrade-package docutils --output-file=requirements-dev.lock requirements-dev.txt
+   bash scripts/generate_lockfiles.sh --upgrade-package docutils
    ```
 
 3. Test locally:
    ```bash
-   pip install --require-hashes -r requirements-dev.lock
+   pip install --require-hashes --no-deps -r requirements-dev.lock
    pytest
    python -m playbook.cli --dry-run --config config/config.sample.yaml
    ```

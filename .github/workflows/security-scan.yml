@@ -51,7 +51,7 @@ jobs:
           python-version: '3.14'
 
       - name: Install pip-audit
-        run: pip install --require-hashes -r requirements-dev.lock
+        run: pip install --require-hashes --no-deps -r requirements-dev.lock
 
       # The lock files are what gets installed: requirements.lock in the Docker
       # image, requirements-dev.lock in the tests and the docs build.
@@ -78,6 +78,7 @@ jobs:
         with:
           image-ref: 'playbook:scan'
           version: 'v0.77.0'
+          cache: false
           format: 'sarif'
           output: 'trivy-results.sarif'
           severity: 'HIGH,CRITICAL'
@@ -95,5 +96,6 @@ jobs:
         with:
           image-ref: 'playbook:scan'
           version: 'v0.77.0'
+          cache: false
           format: 'table'
           severity: 'HIGH,CRITICAL'

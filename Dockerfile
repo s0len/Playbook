@@ -26,7 +26,7 @@ WORKDIR /app
 # along with the copy in ensurepip, so its vendored libraries (urllib3, msgpack,
 # setuptools, ...) don't ship in the runtime image.
 COPY requirements.lock /app/requirements.lock
-RUN pip install --require-hashes -r /app/requirements.lock \
+RUN pip install --require-hashes --no-deps -r /app/requirements.lock \
     && pip uninstall -y pip \
     && rm -rf /usr/local/lib/python3.*/ensurepip
 

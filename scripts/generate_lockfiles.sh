@@ -16,12 +16,18 @@ fi
 # Navigate to project root to ensure relative paths work correctly
 cd "${PROJECT_ROOT}"
 
+# meteorjson is left out: it has known vulnerabilities without a fixed release, and
+# NiceGUI uses Python's own json when it is missing. Install the locks with --no-deps.
+export CUSTOM_COMPILE_COMMAND="scripts/generate_lockfiles.sh"
+
 # Generate requirements.lock from requirements.txt
 if [[ -f "${PROJECT_ROOT}/requirements.txt" ]]; then
   echo "[lockfile] Generating requirements.lock from requirements.txt..."
   pip-compile \
     --generate-hashes \
-    --allow-unsafe \
+    --no-allow-unsafe \
+    --unsafe-package=meteorjson \
+    "$@" \
     --output-file=requirements.lock \
     requirements.txt
   echo "[lockfile] ✓ requirements.lock generated successfully"
@@ -35,7 +41,9 @@ if [[ -f "${PROJECT_ROOT}/requirements-dev.txt" ]]; then
   echo "[lockfile] Generating requirements-dev.lock from requirements-dev.txt..."
   pip-compile \
     --generate-hashes \
-    --allow-unsafe \
+    --no-allow-unsafe \
+    --unsafe-package=meteorjson \
+    "$@" \
     --output-file=requirements-dev.lock \
     requirements-dev.txt
   echo "[lockfile] ✓ requirements-dev.lock generated successfully"
@@ -45,4 +53,4 @@ else
 fi
 
 echo "[lockfile] Lock file generation complete!"
-echo "[lockfile] You can now install with: pip install --require-hashes -r requirements.lock"
+echo "[lockfile] You can now install with: pip install --require-hashes --no-deps -r requirements.lock"

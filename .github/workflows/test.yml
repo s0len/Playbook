@@ -36,7 +36,7 @@ jobs:
       - name: Install the locked versions
         if: matrix.dependencies == 'locked'
         run: |
-          pip install --require-hashes -r requirements-dev.lock
+          pip install --require-hashes --no-deps -r requirements-dev.lock
           pip install --no-deps -e .
 
       - name: Run pytest
