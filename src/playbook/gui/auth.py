@@ -21,6 +21,7 @@ from __future__ import annotations
 import hmac
 import logging
 import os
+import re
 import secrets
 from dataclasses import dataclass
 
@@ -40,6 +41,9 @@ _PUBLIC_PATHS = frozenset({LOGIN_PATH, "/healthz", "/icon.png", "/favicon.ico"})
 # Path prefixes reachable without authentication: NiceGUI internal assets and
 # the websocket used to render every page (including the login page itself).
 _PUBLIC_PREFIXES = ("/_nicegui", "/static")
+
+# Browsers read "//host" and "/\host" as another site, and drop control characters first.
+_OWN_PAGE = re.compile(r"/(?![/\\])[^\\\x00-\x1f]*")
 
 _AUTH: GuiAuthConfig | None = None
 
@@ -91,6 +95,11 @@ def is_public_path(path: str) -> bool:
     return any(path.startswith(prefix) for prefix in _PUBLIC_PREFIXES)
 
 
+def safe_return_path(path: str) -> str:
+    """Return ``path`` if it is a page on this site, otherwise the start page."""
+    return path if _OWN_PAGE.fullmatch(path) else "/"
+
+
 def verify_credentials(auth: GuiAuthConfig, username: str, password: str) -> bool:
     """Constant-time credential check (both fields compared even on mismatch).
 
@@ -133,7 +142,7 @@ def register_login_page() -> None:
         def attempt_login() -> None:
             if verify_credentials(auth, username.value or "", password.value or ""):
                 app.storage.user.update({"username": username.value, "authenticated": True})
-                ui.navigate.to(app.storage.user.get("referrer_path", "/"))
+                ui.navigate.to(safe_return_path(app.storage.user.get("referrer_path", "/")))
             else:
                 ui.notify("Invalid username or password", color="negative")
 

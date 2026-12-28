@@ -12,6 +12,7 @@ from playbook.gui.auth import (
     is_public_path,
     resolve_auth_config,
     resolve_storage_secret,
+    safe_return_path,
     verify_credentials,
 )
 
@@ -87,6 +88,27 @@ class TestIsPublicPath:
     @pytest.mark.parametrize("path", ["/", "/config", "/sports", "/api/stats", "/unmatched"])
     def test_protected(self, path: str) -> None:
         assert is_public_path(path) is False
+
+
+class TestSafeReturnPath:
+    @pytest.mark.parametrize("path", ["/", "/config", "/sports/formula1", "/unmatched"])
+    def test_keeps_own_pages(self, path: str) -> None:
+        assert safe_return_path(path) == path
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "//evil.example/x",
+            "///evil.example",
+            "/\\evil.example",
+            "/\t/evil.example",
+            "https://evil.example",
+            "evil",
+            "",
+        ],
+    )
+    def test_never_leaves_the_site(self, path: str) -> None:
+        assert safe_return_path(path) == "/"
 
 
 class TestStorageSecret:
