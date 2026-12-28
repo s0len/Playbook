@@ -110,12 +110,34 @@ def score_structured_match(
     return score
 
 
+def _build_result(structured: StructuredName, season: Season, episode: Episode) -> dict[str, object]:
+    groups: dict[str, object] = {
+        "structured_competition": structured.competition,
+        "structured_date": structured.date.isoformat() if structured.date else None,
+        "structured_matchup": structured.canonical_matchup(),
+        "structured_provider": structured.provider,
+        "structured_resolution": structured.resolution,
+        "structured_fps": structured.fps,
+        "structured_canonical": build_canonical_filename(structured),
+    }
+    groups = {key: value for key, value in groups.items() if value is not None}
+
+    pattern_config = PatternConfig(regex="structured", description="Structured filename matcher")
+    pattern = PatternRuntime(
+        config=pattern_config,
+        regex=re.compile("structured"),
+        session_lookup=SessionLookupIndex(),
+    )
+    return {"season": season, "episode": episode, "pattern": pattern, "groups": groups}
+
+
 def structured_match(
     filename: str,
     sport: SportConfig,
     show: Show,
     diagnostics: list[tuple[str, str]] | None = None,
     trace: dict[str, Any] | None = None,
+    tied: list[dict[str, Any]] | None = None,
 ) -> dict[str, object] | None:
     """Attempt to match a file using structured filename parsing.
 
@@ -128,6 +150,7 @@ def structured_match(
         show: Show to match against
         diagnostics: Optional list to collect diagnostic messages
         trace: Optional trace dict for debugging
+        tied: Optional list to collect one of the candidates when several fit equally well
 
     Returns:
         Match dict with season, episode, pattern, groups - or None
@@ -181,6 +204,8 @@ def structured_match(
                         f"score {best_score:.2f} ({summary})",
                     )
                 )
+            if tied is not None:
+                tied.append(_build_result(structured, *best_candidates[0]))
             if trace is not None:
                 trace.setdefault("attempts", [])
                 trace["attempts"].append(
@@ -197,23 +222,7 @@ def structured_match(
             return None
 
         season, episode = best_candidates[0]
-        groups: dict[str, object] = {
-            "structured_competition": structured.competition,
-            "structured_date": structured.date.isoformat() if structured.date else None,
-            "structured_matchup": structured.canonical_matchup(),
-            "structured_provider": structured.provider,
-            "structured_resolution": structured.resolution,
-            "structured_fps": structured.fps,
-            "structured_canonical": build_canonical_filename(structured),
-        }
-        groups = {key: value for key, value in groups.items() if value is not None}
-
-        pattern_config = PatternConfig(regex="structured", description="Structured filename matcher")
-        pattern = PatternRuntime(
-            config=pattern_config,
-            regex=re.compile("structured"),
-            session_lookup=SessionLookupIndex(),
-        )
+        result = _build_result(structured, season, episode)
 
         if diagnostics is not None:
             diagnostics.append(("info", "Matched via structured filename parser"))
@@ -221,7 +230,7 @@ def structured_match(
         if trace is not None:
             trace.setdefault("attempts", [])
             trace["attempts"].append(
-                {"pattern": "structured", "status": "matched", "groups": dict(groups), "score": best_score}
+                {"pattern": "structured", "status": "matched", "groups": dict(result["groups"]), "score": best_score}
             )
             trace["status"] = "matched"
             trace["result"] = {
@@ -238,11 +247,6 @@ def structured_match(
                 "pattern": "structured",
             }
 
-        return {
-            "season": season,
-            "episode": episode,
-            "pattern": pattern,
-            "groups": groups,
-        }
+        return result
 
     return None

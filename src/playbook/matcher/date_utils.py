@@ -46,7 +46,11 @@ def parse_date_from_groups(match_groups: dict[str, str]) -> dt.date | None:
     day_str = match_groups.get("day")
     month_str = match_groups.get("month")
     year_str = match_groups.get("date_year") or match_groups.get("year") or match_groups.get("season_year")
+    if not year_str and match_groups.get("year_short"):
+        year_str = f"20{match_groups['year_short']}"
 
+    if match_groups.get("match_date"):
+        return parse_date_string(match_groups["match_date"])
     if not (day_str and month_str and year_str):
         return None
 

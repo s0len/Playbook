@@ -245,6 +245,15 @@ CONFIG_SCHEMA: dict[str, Any] = {
                     },
                     "additionalProperties": True,
                 },
+                "season_discovery": {
+                    "type": "object",
+                    "properties": {
+                        "show_slug": {"type": "string", "pattern": r"\{year\}"},
+                        "pin_year": {"type": "boolean"},
+                    },
+                    "required": ["show_slug"],
+                    "additionalProperties": False,
+                },
                 "variants": {
                     "type": "array",
                     "items": {

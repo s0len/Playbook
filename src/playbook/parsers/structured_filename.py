@@ -91,8 +91,8 @@ def _parse_date_candidates(text: str) -> tuple[dt.date | None, int | None]:
     # Patterns with explicit year
     joined = " ".join(tokens)
     for regex in (
-        r"(?P<y>\d{4})[.\-/ ](?P<m>\d{1,2})[.\-/ ](?P<d>\d{1,2})",
-        r"(?P<d>\d{1,2})[.\-/ ](?P<m>\d{1,2})[.\-/ ](?P<y>\d{4})",
+        r"(?<!\d)(?P<y>(?:19|20)\d{2})[.\-/ ](?P<m>\d{1,2})[.\-/ ](?P<d>\d{1,2})(?!\d)",
+        r"(?<!\d)(?P<d>\d{1,2})[.\-/ ](?P<m>\d{1,2})[.\-/ ](?P<y>(?:19|20)\d{2})(?!\d)",
     ):
         match = re.search(regex, joined)
         if match:
@@ -106,7 +106,7 @@ def _parse_date_candidates(text: str) -> tuple[dt.date | None, int | None]:
 
     # Day/Month fragments with year elsewhere (e.g., "EPL 2025 Fulham vs City 02 12")
     if standalone_year:
-        fragment_match = re.search(r"(?P<d>\d{1,2})[.\-/ ](?P<m>\d{1,2})(?!\d)", joined)
+        fragment_match = re.search(r"(?<!\d)(?P<d>\d{1,2})[.\-/ ](?P<m>\d{1,2})(?!\d)", joined)
         if fragment_match:
             d = _coerce_int(fragment_match.group("d"))
             m = _coerce_int(fragment_match.group("m"))

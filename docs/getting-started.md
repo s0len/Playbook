@@ -37,7 +37,7 @@ Then:
       destination_dir: /library/sport
       cache_dir: /cache/playbook
     ```
-    All 16 sports (26 variants) will be processed automatically!
+    All built-in sports will be processed automatically, new seasons included!
 
 ## Installation Methods
 

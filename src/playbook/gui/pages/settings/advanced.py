@@ -277,7 +277,7 @@ def _apply_yaml_changes(state: SettingsFormState, yaml_text: str) -> None:
             from playbook.config import load_config
 
             gui_state.config = load_config(state.config_path)
-            gui_state.processor.config = gui_state.config
+            gui_state.processor.replace_config(gui_state.config)
 
         ui.notify("Configuration saved", type="positive")
         ui.navigate.to("/config")  # Refresh page

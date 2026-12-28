@@ -18,12 +18,15 @@ from typing import TYPE_CHECKING, Any
 from ..config import SportConfig
 from ..models import Episode, Season, Show
 from ..session_index import SessionLookupIndex
+from ..team_aliases import get_team_alias_map
 from ..utils import normalize_token
 from .core import PatternRuntime
 from .episode_selector import find_episode_across_seasons, select_episode
+from .season_evidence import SeasonFit, judge
 from .season_selector import select_season
 from .session_resolver import build_session_lookup
 from .structured import structured_match
+from .team_resolver import build_team_alias_lookup
 
 if TYPE_CHECKING:
     # Type alias for the dynamic metadata loader callback
@@ -68,6 +71,7 @@ def match_file_to_episode(
     suppress_warnings: bool = False,
     metadata_loader: MetadataLoaderCallback | None = None,
     relative_path: str | None = None,
+    unclear: list[SeasonFit] | None = None,
 ) -> dict[str, object] | None:
     """Match a filename to an episode in a show.
 
@@ -84,6 +88,7 @@ def match_file_to_episode(
         suppress_warnings: If True, suppress warning-level logs
         metadata_loader: Optional callback to load metadata for dynamic sports.
             Takes (sport, year) and returns Show or None.
+        unclear: Optional list to collect how well games fit that could not be told apart
 
     Returns:
         Match dict with season, episode, pattern, groups - or None if no match
@@ -119,15 +124,66 @@ def match_file_to_episode(
     effective_show = show
     is_dynamic = show is None and sport.show_slug_template is not None
 
+    # A sport with several season shows only accepts a match that fits the file name
+    checks_season = sport.season_discovery is not None
+    rejected: list[str] = []
+    named_season: Season | None = None
+    fit = SeasonFit.CONFIRMED
+    alias_lookups: dict[str | None, dict[str, str]] = {}
+    home_first = any(p.config.metadata_filters.get("home_team_first") for p in patterns)
+
+    def accept(
+        season: Season, episode: Episode, groups: dict[str, Any], alias_map: str | None
+    ) -> tuple[Season, Episode] | None:
+        nonlocal fit
+        if alias_map not in alias_lookups:
+            alias_lookups[alias_map] = build_team_alias_lookup(effective_show, get_team_alias_map(alias_map))
+        verdict = judge(
+            filename,
+            sport,
+            effective_show,
+            season,
+            episode,
+            groups,
+            alias_lookups[alias_map],
+            named_season=named_season,
+            home_first=home_first,
+        )
+        if verdict.episode is None:
+            rejected.append(verdict.reason)
+            if unclear is not None and verdict.fit is not SeasonFit.CONTRADICTED:
+                unclear.append(verdict.fit)
+            return None
+        fit = verdict.fit
+        return verdict.season, verdict.episode
+
+    def accept_from_pattern(season: Season, episode: Episode, groups: dict[str, Any]) -> tuple[Season, Episode] | None:
+        alias_map = pattern_runtime.config.metadata_filters.get("team_alias_map") or sport.team_alias_map
+        return accept(season, episode, groups, alias_map)
+
     # Try structured matching first (for team sports) - skip if no show loaded yet
     if effective_show is not None:
+        tied: list[dict[str, Any]] = []
         structured_result = structured_match(
             filename,
             sport,
             effective_show,
             diagnostics=diagnostics,
             trace=trace,
+            tied=tied,
         )
+        if checks_season and (structured_result or tied):
+            named_by = next(((p, found) for p in patterns if (found := p.regex.search(filename))), None)
+            named = {key: value for key, value in named_by[1].groupdict().items() if value} if named_by else {}
+            if named_by:
+                named_season = select_season(effective_show, named_by[0].config.season_selector, named)
+            result = structured_result or tied[0]
+            alias_maps = (p.config.metadata_filters.get("team_alias_map") for p in patterns)
+            alias_map = sport.team_alias_map or next(filter(None, alias_maps), None)
+            accepted = accept(result["season"], result["episode"], {**named, **result["groups"]}, alias_map)
+            structured_result = None
+            if accepted:
+                structured_result = {**result, "season": accepted[0], "episode": accepted[1], "season_fit": fit}
         if structured_result:
             return structured_result
 
@@ -224,7 +280,7 @@ def match_file_to_episode(
             groups["date_year"] = groups["year"]
 
         fallback_by_matchup = bool(pattern_runtime.config.metadata_filters.get("fallback_matchup_season"))
-        season = select_season(effective_show, pattern_runtime.config.season_selector, groups)
+        season = named_season = select_season(effective_show, pattern_runtime.config.season_selector, groups)
         episode: Episode | None = None
         episode_trace: dict[str, Any] | None = None
 
@@ -234,6 +290,7 @@ def match_file_to_episode(
                 pattern_runtime.config,
                 effective_show,
                 groups,
+                accept=accept_from_pattern,
                 trace_enabled=trace is not None,
             )
             if fallback:
@@ -280,6 +337,9 @@ def match_file_to_episode(
                 groups,
                 trace=episode_trace,
             )
+            if episode is not None:
+                accepted = accept_from_pattern(season, episode, groups)
+                season, episode = accepted or (season, None)
 
         # Cross-season matchup fallback if episode selection failed
         if not episode and fallback_by_matchup:
@@ -288,6 +348,7 @@ def match_file_to_episode(
                 effective_show,
                 groups,
                 exclude_season=season,
+                accept=accept_from_pattern,
                 trace_enabled=trace is not None,
             )
             if fallback:
@@ -311,6 +372,8 @@ def match_file_to_episode(
                 f"season='{season.title}', candidates={summarize_episode_candidates(season)}, "
                 f"groups={summarize_groups(groups)}{attempted_display})"
             )
+            if rejected:
+                message += f" - {'; '.join(dict.fromkeys(rejected))}"
             LOGGER.debug(
                 "Episode not resolved for file %s in season %s using pattern %s",
                 filename,
@@ -351,6 +414,8 @@ def match_file_to_episode(
             "groups": groups,
             "show": effective_show,  # Include show for dynamic sports
         }
+        if checks_season:
+            result["season_fit"] = fit
 
         if trace_attempts is not None:
             trace_entry = {
@@ -384,7 +449,8 @@ def match_file_to_episode(
     # No match found
     if failed_resolutions:
         is_variant = sport.variant_year is not None
-        log_fn = LOGGER.debug if (sport.allow_unmatched or suppress_warnings or is_variant) else LOGGER.warning
+        quiet = sport.allow_unmatched or suppress_warnings or is_variant or checks_season
+        log_fn = LOGGER.debug if quiet else LOGGER.warning
         log_fn(
             "File %s matched %d pattern(s) but could not resolve:%s%s",
             filename,

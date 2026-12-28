@@ -2,24 +2,31 @@
 
 from __future__ import annotations
 
+import gzip
+import logging
 from unittest.mock import MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 
 from playbook.tvsportsdb.client import (
+    MAX_RESPONSE_BYTES,
+    OUTAGE_PAUSE_SECONDS,
     TVSportsDBClient,
     TVSportsDBError,
     TVSportsDBNotFoundError,
+    TVSportsDBUnreachableError,
 )
 
 
 @pytest.fixture
 def mock_httpx_client():
-    """Create a mock httpx client."""
-    with patch("playbook.tvsportsdb.client.httpx.Client") as mock_class:
-        mock_instance = MagicMock()
-        mock_class.return_value = mock_instance
+    """Create a mock httpx2 client."""
+    mock_instance = MagicMock()
+    with (
+        patch("playbook.tvsportsdb.client.httpx2.Client", return_value=mock_instance),
+        patch.object(TVSportsDBClient, "_send", mock_instance.request),
+    ):
         yield mock_instance
 
 
@@ -300,7 +307,7 @@ class TestTVSportsDBClient:
         """Test that client uses the hardcoded API URL."""
         from playbook.tvsportsdb.client import API_BASE_URL
 
-        with patch("playbook.tvsportsdb.client.httpx.Client"):
+        with patch("playbook.tvsportsdb.client.httpx2.Client"):
             client = TVSportsDBClient(
                 cache_dir=tmp_path,
                 ttl_hours=12,
@@ -350,8 +357,8 @@ class TestRetryLogic:
         )
         success_mock.headers = {}
         mock_httpx_client.request.side_effect = [
-            httpx.RequestError("Connection failed"),
-            httpx.RequestError("Connection failed"),
+            httpx2.RequestError("Connection failed"),
+            httpx2.RequestError("Connection failed"),
             success_mock,
         ]
 
@@ -364,7 +371,7 @@ class TestRetryLogic:
     @patch("playbook.tvsportsdb.client.time.sleep")
     def test_max_retries_exceeded(self, mock_sleep, client, mock_httpx_client) -> None:
         """Test error after max retries exceeded."""
-        mock_httpx_client.request.side_effect = httpx.RequestError("Connection failed")
+        mock_httpx_client.request.side_effect = httpx2.RequestError("Connection failed")
 
         with pytest.raises(TVSportsDBError) as exc_info:
             client.get_show("test")
@@ -383,3 +390,185 @@ class TestRetryLogic:
 
         # Should only be called once, not retried
         assert mock_httpx_client.request.call_count == 1
+
+
+class TestResponseLimits:
+    """The API is trusted for titles, not for how much memory it may use."""
+
+    @staticmethod
+    def _client(tmp_path, handler) -> TVSportsDBClient:
+        client = TVSportsDBClient(cache_dir=tmp_path)
+        client._client = httpx2.Client(transport=httpx2.MockTransport(handler), follow_redirects=False)
+        return client
+
+    def test_compressed_response_is_unpacked(self, tmp_path) -> None:
+        body = gzip.compress(b'{"title": "S\xc3\xa3o Paulo"}')
+        client = self._client(
+            tmp_path,
+            lambda request: httpx2.Response(200, headers={"Content-Encoding": "gzip", "ETag": '"abc"'}, content=body),
+        )
+
+        response = client._request("GET", "/shows/x")
+
+        assert response.json() == {"title": "S\u00e3o Paulo"}
+        assert response.headers["ETag"] == '"abc"'
+
+    def test_huge_response_is_refused_once(self, tmp_path) -> None:
+        bomb = gzip.compress(b" " * (MAX_RESPONSE_BYTES * 3))
+        requests = []
+
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            requests.append(request)
+            return httpx2.Response(200, headers={"Content-Encoding": "gzip"}, content=bomb)
+
+        with pytest.raises(TVSportsDBError, match="larger than"):
+            self._client(tmp_path, handler)._request("GET", "/shows/x")
+
+        assert len(requests) == 1
+
+    @patch("playbook.tvsportsdb.client.time.sleep")
+    def test_redirect_is_not_followed(self, _sleep, tmp_path) -> None:
+        hosts = []
+
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            hosts.append(request.url.host)
+            return httpx2.Response(302, headers={"Location": "https://evil.example/"})
+
+        with pytest.raises(TVSportsDBError):
+            self._client(tmp_path, handler)._request("GET", "/shows/x")
+
+        assert set(hosts) == {"api.tvsportsdb.com"}
+
+    def test_client_does_not_follow_redirects(self, tmp_path) -> None:
+        with TVSportsDBClient(cache_dir=tmp_path) as client:
+            assert client._client.follow_redirects is False
+
+
+class Api:
+    """A stand-in for the API that can go down, and that counts requests."""
+
+    def __init__(self, tmp_path, monkeypatch, shows: int = 3, ttl_hours: int = 12) -> None:
+        self.shows = [f"show-{number}" for number in range(shows)]
+        self.status = 200
+        self.requests: list[str] = []
+        self.now = 1000.0
+        monkeypatch.setattr("playbook.tvsportsdb.client.time.sleep", lambda _: None)
+        monkeypatch.setattr("playbook.tvsportsdb.client.time.monotonic", lambda: self.now)
+        self.client = TVSportsDBClient(cache_dir=tmp_path, ttl_hours=ttl_hours)
+        self.client._client = httpx2.Client(transport=httpx2.MockTransport(self._answer))
+
+    def _answer(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request.url.raw_path.decode())
+        if self.status is None:
+            raise httpx2.ConnectError("refused", request=request)
+        if self.status != 200:
+            return httpx2.Response(self.status)
+        path = request.url.path.removeprefix("/api/v1")
+        if path == "/shows":
+            skip, limit = int(request.url.params["skip"]), int(request.url.params["limit"])
+            page = [self._show(slug) for slug in self.shows[skip : skip + limit]]
+            return httpx2.Response(200, json={"items": page, "total": len(self.shows), "skip": skip, "limit": limit})
+        slug = path.split("/")[2]
+        if slug not in self.shows:
+            return httpx2.Response(404)
+        season = {"id": 1, "show_id": 1, "number": 1, "title": "One", "sort_title": "One", "episode_count": 1}
+        if "/seasons/" in path:
+            return httpx2.Response(
+                200, json={**season, "episodes": [{"id": 1, "season_id": 1, "number": 1, "title": "Race"}]}
+            )
+        return httpx2.Response(200, json={**self._show(slug), "seasons": [season]})
+
+    @staticmethod
+    def _show(slug: str) -> dict:
+        return {"id": 1, "slug": slug, "title": slug, "sort_title": slug, "seasons": []}
+
+
+@pytest.mark.parametrize("shows", [1, 100, 101, 250])
+def test_show_list_reads_every_page_once(tmp_path, monkeypatch, shows) -> None:
+    api = Api(tmp_path, monkeypatch, shows=shows)
+
+    assert api.client.list_show_slugs() == api.shows
+    assert len(api.requests) == -(-shows // 100)
+
+    assert api.client.list_show_slugs() == api.shows
+    assert api.client.saved_show_slugs() == api.shows
+    assert len(api.requests) == -(-shows // 100)
+
+
+@pytest.mark.parametrize("status", [None, 429, 502, 503, 522, 500, 304])
+def test_saved_answers_are_used_when_the_api_fails(tmp_path, monkeypatch, status) -> None:
+    api = Api(tmp_path, monkeypatch, ttl_hours=0)
+    slugs, show = api.client.list_show_slugs(), api.client.get_show("show-1")
+
+    api.status = status
+
+    assert api.client.list_show_slugs() == slugs
+    assert api.client.get_show("show-1") == show
+    assert show.seasons[0].episodes[0].title == "Race"
+
+
+def test_empty_show_list_does_not_replace_the_saved_one(tmp_path, monkeypatch) -> None:
+    api = Api(tmp_path, monkeypatch, ttl_hours=0)
+    slugs = api.client.list_show_slugs()
+
+    api.shows = []
+
+    assert api.client.list_show_slugs() == slugs
+
+
+@pytest.mark.parametrize("status", [None, 429, 503])
+def test_outage_is_reported_once_and_not_hammered(tmp_path, monkeypatch, caplog, status) -> None:
+    api = Api(tmp_path, monkeypatch)
+    api.status = status
+
+    with caplog.at_level(logging.INFO):
+        for hour in range(3):
+            api.now += 3600 if hour else 0
+            assert api.client.list_show_slugs() == []
+            for slug in api.shows:
+                with pytest.raises(TVSportsDBUnreachableError):
+                    api.client.get_show(slug)
+        assert len(api.requests) == 9
+
+        api.now += OUTAGE_PAUSE_SECONDS + 1
+        api.status = 200
+        assert api.client.list_show_slugs() == api.shows
+
+    assert [record.levelname for record in caplog.records if "be reached" in record.getMessage()] == ["WARNING", "INFO"]
+
+
+@pytest.mark.parametrize(("wanted", "waits"), [("2", 2), ("86400", 30), ("Wed, 21 Oct 2026 07:28:00 GMT", 1)])
+def test_rate_limit_wait_is_bounded(tmp_path, monkeypatch, wanted, waits) -> None:
+    api = Api(tmp_path, monkeypatch)
+    slept: list[float] = []
+    monkeypatch.setattr("playbook.tvsportsdb.client.time.sleep", slept.append)
+    answers = [httpx2.Response(429, headers={"Retry-After": wanted})]
+    api.client._client = httpx2.Client(
+        transport=httpx2.MockTransport(lambda request: answers.pop() if answers else api._answer(request))
+    )
+
+    assert api.client.list_show_slugs() == api.shows
+    assert slept == [waits]
+
+
+def test_missing_show_is_not_an_outage(tmp_path, monkeypatch) -> None:
+    api = Api(tmp_path, monkeypatch)
+
+    with pytest.raises(TVSportsDBNotFoundError):
+        api.client.get_show("show-99")
+
+    assert api.client.get_show("show-1").slug == "show-1"
+    assert [api.client.first_miss("show-99") for _ in range(2)] == [True, False]
+
+
+def test_show_with_an_unreachable_season_is_not_half_loaded(tmp_path, monkeypatch) -> None:
+    api = Api(tmp_path, monkeypatch)
+    answer = api._answer
+
+    def seasons_down(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(503) if "/seasons/" in request.url.path else answer(request)
+
+    api.client._client = httpx2.Client(transport=httpx2.MockTransport(seasons_down))
+
+    with pytest.raises(TVSportsDBUnreachableError):
+        api.client.get_show("show-1")

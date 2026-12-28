@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "playbook"
-version = "2.25.2"
+version = "2.26.0"
 description = "Automated file matching, renaming, and metadata for sports content in Plex"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -33,7 +33,7 @@ dependencies = [
     "rapidfuzz==3.14.6",
     "watchdog==7.1.0",
     "kubernetes==37.0.3",
-    "httpx==0.28.1",
+    "httpx2==2.18.2",
     "pydantic==2.14.4",
 ]
 

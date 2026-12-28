@@ -269,7 +269,7 @@ Under the hood, Playbook follows this flow:
                                          └────────────────┘
 ```
 
-1. **Metadata fetch & cache**: Playbook fetches show/season/episode data from the [TVSportsDB](https://tvsportsdb.com) REST API via `httpx`, caches responses in a SQLite store with TTL and ETag support. Legacy YAML URL metadata is still supported for backwards compatibility.
+1. **Metadata fetch & cache**: Playbook fetches show/season/episode data from the [TVSportsDB](https://tvsportsdb.com) REST API via `httpx2`, caches responses in a SQLite store with TTL and ETag support. Legacy YAML URL metadata is still supported for backwards compatibility.
 2. **Normalization**: structured dataclasses infer round numbers, preserve summaries, and attach aliases (including team aliases for sports like NHL and Premier League).
 3. **Matching**: regex capture groups, alias tables, and fuzzy matching (rapidfuzz) link filenames to metadata episodes.
 4. **Templating**: rich context feeds customizable templates for root folders, season directories, and filenames.
@@ -494,6 +494,7 @@ Key fields:
 - `allow_unmatched`: downgrade pattern failures to informational logs (no warnings).
 - `link_mode`: override global link behavior for a specific sport.
 - `quality_profile`: per-sport quality scoring override.
+- `season_discovery`: how the sport's season shows are named on TVSportsDB, so that new seasons are used without a config change.
 - `team_alias_map`: TVSportsDB team alias map for team-based sports (e.g. NHL, Premier League).
 - `season_overrides`: force season numbers for exhibitions/pre-season events.
 

@@ -22,6 +22,7 @@ from .kometa_trigger import build_kometa_trigger
 from .logging_utils import render_fields_block
 from .match_handler import handle_match
 from .matcher import PatternRuntime, match_file_to_episode
+from .matcher.season_evidence import SeasonFit
 from .metadata import MetadataFingerprintStore
 from .metadata_loader import DynamicMetadataLoader, SportRuntime, load_sports
 from .models import ProcessingStats, SportFileMatch
@@ -43,6 +44,7 @@ from .run_summary import (
     has_activity,
     log_run_recap,
 )
+from .season_discovery import add_discovered_seasons
 from .trace_writer import TraceOptions, persist_trace
 from .utils import ensure_directory
 
@@ -94,10 +96,17 @@ class Processor:
             settings, settings.cache_dir, metadata_fingerprints=self.metadata_fingerprints
         )
 
+        self._add_seasons(self._dynamic_loader.saved_show_slugs(), config)
+
         # Mutable processing state (reset between runs)
         self._state = ProcessingState()
         self._enable_notifications = enable_notifications
         self._cancel_requested = False
+
+    def replace_config(self, new_config: AppConfig) -> None:
+        """Use a new configuration, with the seasons that are already known."""
+        self._add_seasons(self._dynamic_loader.saved_show_slugs(), new_config)
+        self.config = new_config
 
     def reload_services(self, new_config: AppConfig) -> None:
         """Reload services after configuration changes.
@@ -108,7 +117,7 @@ class Processor:
         Args:
             new_config: The updated AppConfig
         """
-        self.config = new_config
+        self.replace_config(new_config)
         settings = new_config.settings
         state_dir = self._resolve_state_dir(new_config)
 
@@ -233,11 +242,27 @@ class Processor:
         Returns:
             List of successfully loaded SportRuntime objects
         """
+        config = self.config
+        client = self._dynamic_loader.client_for(config.settings)
+        if any(sport.season_discovery for sport in config.sports):
+            known = {sport.id for sport in config.sports}
+            self._add_seasons(client.list_show_slugs(), config)
+            for sport in config.sports:
+                if sport.id not in known:
+                    LOGGER.info(self._format_log("New Season Found", {"Sport": sport.name, "Show": sport.show_slug}))
+
+        sports = config.sports
         result = load_sports(
-            sports=self.config.sports,
-            settings=self.config.settings,
+            sports=sports,
+            settings=config.settings,
             metadata_fingerprints=self.metadata_fingerprints,
+            client=client,
         )
+        loaded = {runtime.sport.id for runtime in result.runtimes}
+        self._state.missing_seasons = {}
+        for sport in sports:
+            if sport.season_discovery and sport.id not in loaded:
+                self._state.missing_seasons.setdefault(sport.base_id, []).append(sport.show_slug)
 
         # Unpack results into processing state
         self._state.metadata_changed_sports = result.changed_sports
@@ -245,6 +270,11 @@ class Processor:
         self._state.metadata_fetch_stats = result.fetch_stats
 
         return result.runtimes
+
+    @staticmethod
+    def _add_seasons(show_slugs: list[str], config: AppConfig) -> None:
+        """Add the seasons TVSportsDB has to the configured sports."""
+        config.sports = add_discovered_seasons(config.sports, show_slugs, config.switched_off)
 
     def clear_metadata_cache(self) -> None:
         """Clear the TVSportsDB metadata cache (both in-memory and SQLite)."""
@@ -627,6 +657,7 @@ class Processor:
         matching_runtimes = [runtime for runtime in runtimes if suffix in runtime.extensions]
         ignored_reasons: list[tuple[str, str, str | None]] = []
         match_attempts: list[MatchAttempt] = []
+        warnings: list[tuple[str, str]] = []
 
         if not matching_runtimes:
             message = f"No configured sport accepts extension '{suffix or '<no extension>'}'"
@@ -700,6 +731,12 @@ class Processor:
                 metadata_loader=self._dynamic_loader.get_show_for_year if runtime.is_dynamic else None,
                 relative_path=rel_path,
             )
+            if detection:
+                conflict = self._season_conflict(source_path.name, runtime, detection, matching_runtimes, rel_path)
+                if conflict:
+                    detection = None
+                    trace_context["status"] = "season-conflict"
+                    detection_messages.append(conflict)
             trace_context["diagnostics"] = [
                 {"severity": severity, "message": message} for severity, message in detection_messages
             ]
@@ -809,10 +846,7 @@ class Processor:
                     )
                 )
                 if severity == "warning":
-                    stats.register_warning(
-                        f"{source_path.name}: {runtime.sport.id}: {message}",
-                        sport_id=runtime.sport.id,
-                    )
+                    warnings.append((f"{source_path.name}: {runtime.sport.id}: {message}", runtime.sport.id))
                 elif severity == "error":
                     stats.register_error(
                         f"{source_path.name}: {runtime.sport.id}: {message}",
@@ -822,7 +856,48 @@ class Processor:
             if self.trace_options.enabled:
                 self._persist_trace(trace_context)
 
+        for warning, sport_id in warnings:
+            stats.register_warning(warning, sport_id=sport_id)
         return False, ignored_reasons, match_attempts
+
+    def _season_conflict(
+        self,
+        filename: str,
+        runtime: SportRuntime,
+        detection: dict[str, Any],
+        runtimes: list[SportRuntime],
+        relative_path: str | None,
+    ) -> tuple[str, str] | None:
+        """Return severity and reason when another season of the sport may own the file."""
+        sport = runtime.sport
+        fit = detection.get("season_fit")
+        if sport.season_discovery is None or fit is None:
+            return None
+
+        missing = self._state.missing_seasons.get(sport.base_id)
+        if fit < SeasonFit.CONFIRMED and missing:
+            return "warning", f"May belong to {', '.join(missing)}, which could not be loaded"
+
+        for other in runtimes:
+            if other is runtime or other.sport.base_id != sport.base_id or other.show.key == runtime.show.key:
+                continue
+            unclear: list[SeasonFit] = []
+            rival = match_file_to_episode(
+                filename,
+                other.sport,
+                other.show,
+                other.patterns,
+                suppress_warnings=True,
+                relative_path=relative_path,
+                unclear=unclear,
+            )
+            rival_fit = rival["season_fit"] if rival else max(unclear, default=SeasonFit.CONTRADICTED)
+            if rival_fit is SeasonFit.CONTRADICTED or rival_fit < fit:
+                continue
+            if rival_fit > fit:
+                return "ignored", f"Fits {other.show.title} better"
+            return "warning", f"Fits both {runtime.show.title} and {other.show.title}"
+        return None
 
     def _process_override(
         self,
