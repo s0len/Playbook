@@ -12,6 +12,7 @@ regex_tokens:
   subtitle: &subtitle_token "(?:subs?|subbed|dubbed|captioned|cc)"
   extras: &extras_token "(?:bonus|extras?|sample|trailer)"
   suffix_token: &suffix_token "(?:(?:<resolution>|<source>|<codec>|<audio>|<network>|<release_group>|<distribution>|<bit_depth>|<language>|<quality>|<subtitle>|<extras>|pack|set|cut|remux|hybrid)(?:[-_](?:<release_group>|<codec>|<audio>|<quality>|<subtitle>))*)"
+  release_word: &release_word_token "(?:dd\\+|[A-Za-z0-9]+)"
   extension: &extension_token "(?:mkv|mp4|ts|m4v|avi)"
   matchup_team: &matchup_team_token "(?:[A-Za-z0-9&''À-ÖØ-öø-ÿ][A-Za-z0-9&''À-ÖØ-öø-ÿ]*(?:[ ._-][A-Za-z0-9&''À-ÖØ-öø-ÿ][A-Za-z0-9&''À-ÖØ-öø-ÿ]*){0,4})"
 
@@ -327,7 +328,7 @@ pattern_sets:
       - description: NBA regular season date-based releases
         # Example: NBA.2025.11.04.Phoenix.Suns.Vs.Golden.State.Warriors.1080p.WEB.H264-GAMETiME.mkv
         regex: >-
-          (?i)^NBA\.(?P<date>(?P<year>\d{4})\.(?P<month>\d{2})\.(?P<day>\d{2}))\.(?P<matchup>(?P<away>[A-Za-z0-9&'-]+(?:\.(?!(?:<suffix_token>|<extension>)(?:$|\.))[A-Za-z0-9&'-]+){0,4})\.(?P<separator>vs|v|at)\.(?P<home>[A-Za-z0-9&'-]+(?:\.(?!(?:<suffix_token>|<extension>)(?:$|\.))[A-Za-z0-9&'-]+){0,4}))(?=\.)(?:\.(?:<suffix_token>|[^.]+))*\.(?P<extension><extension>)$
+          (?i)^NBA\.(?P<date>(?P<year>\d{4})\.(?P<month>\d{2})\.(?P<day>\d{2}))\.(?P<matchup>(?P<away>[A-Za-z0-9&'-]+(?:\.(?!(?:<suffix_token>|<extension>)(?:$|\.))[A-Za-z0-9&'-]+){0,4})\.(?P<separator>vs|v|at)\.(?P<home>[A-Za-z0-9&'-]+(?:\.(?!(?:<suffix_token>|<extension>)(?:$|\.))[A-Za-z0-9&'-]+){0,4}))(?=\.)(?:\.[^.]+)*\.(?P<extension><extension>)$
         season_selector:
           mode: key
           group: date
@@ -499,7 +500,7 @@ pattern_sets:
       - description: NBA regular season spaced/dotted releases
         # Example: NBA RS 2025 Philadelphia 76ers vs Milwaukee Bucks 05 12 720pEN60fps FDSN.mkv
         regex: >-
-          (?i)^NBA(?:[\s._-]*RS)?[\s._-]+(?P<year>\d{4})[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2})(?:[\s._-]+(?P<date_year>\d{4}))?(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^NBA(?:[\s._-]*RS)?[\s._-]+(?P<year>\d{4})[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2})(?:[\s._-]+(?P<date_year>\d{4}))?(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: key
           value_template: "{year}.{month:0>2}.{day:0>2}"
@@ -528,7 +529,7 @@ pattern_sets:
       - description: NHL regular season spaced/dotted releases
         # Example: NHL RS 2025 New Jersey Devils vs Buffalo Sabres 28 11 720pEN60fps MSG.mkv
         regex: >-
-          (?i)^NHL(?:[\s._-]*RS)?[\s._-]+(?P<year>\d{4})[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2})(?:[\s._-]+(?P<date_year>\d{4}))?(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^NHL(?:[\s._-]*RS)?[\s._-]+(?P<year>\d{4})[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2})(?:[\s._-]+(?P<date_year>\d{4}))?(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: date
           value_template: "{year}-{month:0>2}-{day:0>2}"
@@ -544,7 +545,7 @@ pattern_sets:
       - description: NHL releases with leading date
         # Example: NHL 18-10-2025 RS Edmonton Oilers vs New Jersey Devils 1080p60_EN_MSGSN.mkv
         regex: >-
-          (?i)^NHL[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2})[\s._-]+(?P<year>\d{4})[\s._-]+(?:RS[\s._-]+)?(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^NHL[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2})[\s._-]+(?P<year>\d{4})[\s._-]+(?:RS[\s._-]+)?(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: date
           value_template: "{date_year}-{month:0>2}-{day:0>2}"
@@ -560,7 +561,7 @@ pattern_sets:
       - description: NHL ISO date releases
         # Example: NHL-2025-11-22_NJD@PHI.mkv
         regex: >-
-          (?i)^NHL[\s._-]+(?P<date_year>\d{4})[\s._-]+(?P<month>\d{2})[\s._-]+(?P<day>\d{2})[\s._-]+(?P<session>(?P<away><matchup_team>)(?P<separator>vs\.?|v|at|@)(?P<home><matchup_team>))(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^NHL[\s._-]+(?P<date_year>\d{4})[\s._-]+(?P<month>\d{2})[\s._-]+(?P<day>\d{2})[\s._-]+(?P<session>(?P<away><matchup_team>)(?P<separator>vs\.?|v|at|@)(?P<home><matchup_team>))(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: date
           value_template: "{date_year}-{month:0>2}-{day:0>2}"
@@ -1189,7 +1190,7 @@ pattern_sets:
       - description: MotoGP season-episode DNU/MWR releases
         # Example: MotoGP S2024E266 Round 11 Motorrad Grand Prix von Österreich MotoGP Sprint 1080p Webrip x265 10bit AAC 2 0 - DNU.mkv
         regex: >-
-          (?i)^MotoGP\s+S(?P<year>20\d{2})E\d+\s+Round\s*(?P<round>\d{1,2})\s+(?P<location>.+?)\s+(?P<session>(?:MotoGP\s+)?(?:Sprint|Race|Warm\s*Up|Qualifying(?:\s+(?:Nr\.?|No\.)?\s*\d+|One|Two|Three|Four|\d+)?|Practice(?:\s+(?:Nr\.?|No\.)?\s*\d+|One|Two|Three|Four|\d+)?))(?:\s+.+?)*?\s*-\s*(?:DNU|MWR).+\.(?:mkv|mp4|ts)$
+          (?i)^MotoGP\s+S(?P<year>20\d{2})E\d+\s+Round\s*(?P<round>\d{1,2})\s+(?P<location>.+?)\s+(?P<session>(?:MotoGP\s+)?(?:Sprint|Race|Warm\s*Up|Qualifying(?:\s+(?:Nr\.?|No\.)?\s*\d+|One|Two|Three|Four|\d+)?|Practice(?:\s+(?:Nr\.?|No\.)?\s*\d+|One|Two|Three|Four|\d+)?))(?:\s+.+?)?\s*-\s*(?:DNU|MWR).+\.(?:mkv|mp4|ts)$
         season_selector:
           mode: round
           group: round
@@ -1204,7 +1205,7 @@ pattern_sets:
       - description: MotoGP parenthesized season-episode DNU/MWR releases
         # Example: MotoGP (2024) Round 03 S03E04 Grand Prix of Americas (Race) (1080p Webrip x265 10bit AAC.2.0 - DNU)[TAoE].mkv
         regex: >-
-          (?i)^MotoGP\s*\((?P<year>20\d{2})\)\s+Round\s*(?P<round>\d{1,2})\s+(?:S\d{2}E\d{2}\s+)?(?P<location>.+?)\s*\((?P<session>[^)]+)\)(?:\s+.+?)*?\s*-\s*(?:DNU|MWR).+\.(?:mkv|mp4|ts)$
+          (?i)^MotoGP\s*\((?P<year>20\d{2})\)\s+Round\s*(?P<round>\d{1,2})\s+(?:S\d{2}E\d{2}\s+)?(?P<location>.+?)\s*\((?P<session>[^)]+)\)(?:\s+.+?)?\s*-\s*(?:DNU|MWR).+\.(?:mkv|mp4|ts)$
         season_selector:
           mode: round
           group: round
@@ -1972,7 +1973,7 @@ pattern_sets:
       - description: UFC numbered events (space releases without session tag)
         priority: 200
         regex: >-
-          (?i)^(?P<season_title>UFC\s+(?P<season>\d{3})\s+(?P<event>.+?))(?=\s+(?:\d{3,4}p|[124]k|360p|480p|576p|web(?:[-._]?dl)?|web(?:[-._]?rip)?|web|hdtv|hdr|dv|uhd|ppv|pay(?:[._-]?per(?:[._-]?view)?)|fight(?:[._-]?bb)?|shreddie|verum|h264|x264|h265|x265|hevc|proper|repack|amzn|disney|espn|abc|cbs|fox|sky|bt|dazn|peacock|paramount|apple|max))(?:(?:\s+.+)+)\.(?:mkv|mp4|ts|m4v|avi)$
+          (?i)^(?P<season_title>UFC\s+(?P<season>\d{3})\s+(?P<event>.+?))(?=\s+(?:\d{3,4}p|[124]k|360p|480p|576p|web(?:[-._]?dl)?|web(?:[-._]?rip)?|web|hdtv|hdr|dv|uhd|ppv|pay(?:[._-]?per(?:[._-]?view)?)|fight(?:[._-]?bb)?|shreddie|verum|h264|x264|h265|x265|hevc|proper|repack|amzn|disney|espn|abc|cbs|fox|sky|bt|dazn|peacock|paramount|apple|max))\s+.+\.(?:mkv|mp4|ts|m4v|avi)$
         season_selector:
           mode: title
           group: season_title
@@ -2016,7 +2017,7 @@ pattern_sets:
       - description: UFC Fight Night events (space releases without session tag)
         priority: 200
         regex: >-
-          (?i)^(?P<season_title>UFC\s+Fight\s+Night\s+(?P<season>\d{3})\s+(?P<event>.+?))(?=\s+(?:\d{3,4}p|[124]k|360p|480p|576p|web(?:[-._]?dl)?|web(?:[-._]?rip)?|web|hdtv|hdr|dv|uhd|ppv|pay(?:[._-]?per(?:[._-]?view)?)|fight(?:[._-]?bb)?|shreddie|verum|h264|x264|h265|x265|hevc|proper|repack|amzn|disney|espn|abc|cbs|fox|sky|bt|dazn|peacock|paramount|apple|max))(?:(?:\s+.+)+)\.(?:mkv|mp4|ts|m4v|avi)$
+          (?i)^(?P<season_title>UFC\s+Fight\s+Night\s+(?P<season>\d{3})\s+(?P<event>.+?))(?=\s+(?:\d{3,4}p|[124]k|360p|480p|576p|web(?:[-._]?dl)?|web(?:[-._]?rip)?|web|hdtv|hdr|dv|uhd|ppv|pay(?:[._-]?per(?:[._-]?view)?)|fight(?:[._-]?bb)?|shreddie|verum|h264|x264|h265|x265|hevc|proper|repack|amzn|disney|espn|abc|cbs|fox|sky|bt|dazn|peacock|paramount|apple|max))\s+.+\.(?:mkv|mp4|ts|m4v|avi)$
         season_selector:
           mode: title
           group: season_title
@@ -2061,7 +2062,7 @@ pattern_sets:
       - description: UFC On ESPN events (space separated, no session tag)
         priority: 200
         regex: >-
-          (?i)^(?P<season_title>UFC\s+On\s+ESPN\s+(?P<season>\d+)\s+(?P<event>.+?))(?=\s+(?:\d{3,4}p|[124]k|360p|480p|576p|web(?:[-._]?dl)?|web(?:[-._]?rip)?|web|hdtv|hdr|dv|uhd|verum|h264|x264|h265|x265|hevc|proper|repack|amzn|disney|espn|abc|cbs|fox|sky|bt|dazn|peacock|paramount|apple|max))(?:(?:\s+.+)+)\.(?:mkv|mp4|ts|m4v|avi)$
+          (?i)^(?P<season_title>UFC\s+On\s+ESPN\s+(?P<season>\d+)\s+(?P<event>.+?))(?=\s+(?:\d{3,4}p|[124]k|360p|480p|576p|web(?:[-._]?dl)?|web(?:[-._]?rip)?|web|hdtv|hdr|dv|uhd|verum|h264|x264|h265|x265|hevc|proper|repack|amzn|disney|espn|abc|cbs|fox|sky|bt|dazn|peacock|paramount|apple|max))\s+.+\.(?:mkv|mp4|ts|m4v|avi)$
         season_selector:
           mode: title
           group: season_title
@@ -4290,7 +4291,7 @@ pattern_sets:
         # The bare "CL - " prefix is not separable by the structured parser, which glues it
         # onto the home team ("CL - Qarabag"), so this shape needs an explicit pattern.
         regex: >-
-          (?i)^CL[\s._-]+(?:-[\s._-]+)?(?P<matchup>(?P<home><matchup_team>)[\s._-]+(?:vs\.?|v|at|@)[\s._-]+(?P<away><matchup_team>))[\s._-]+(?P<day>\d{1,2})[._-](?P<month>\d{1,2})[._-](?P<date_year>\d{4})(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^CL[\s._-]+(?:-[\s._-]+)?(?P<matchup>(?P<home><matchup_team>)[\s._-]+(?:vs\.?|v|at|@)[\s._-]+(?P<away><matchup_team>))[\s._-]+(?P<day>\d{1,2})[._-](?P<month>\d{1,2})[._-](?P<date_year>\d{4})(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: date
           value_template: "{date_year}-{month}-{day}"
@@ -4346,7 +4347,7 @@ pattern_sets:
       - description: Premier League dot releases
         # Example: EPL.2025.11.02.Manchester.City.Vs.Bournemouth.1080p.WEB.H264-NiGHTNiNJAS.mkv
         regex: >-
-          (?i)^(?:EPL|English\.?Premier\.?League|Premier\.?League)\.(?P<date>(?P<year>\d{4})\.(?P<month>\d{2})\.(?P<day>\d{2}))\.(?P<matchup>(?P<away>[A-Za-z0-9&'-]+(?:\.[A-Za-z0-9&'-]+){0,5})\.(?P<separator>Vs|vs|VS|V|v)\.(?P<home>[A-Za-z0-9&'-]+(?:\.(?!(?:<suffix_token>|<extension>)(?:$|\.))[A-Za-z0-9&'-]+){0,5}))(?:\.(?:<suffix_token>|[^.]+))*\.(?P<extension><extension>)$
+          (?i)^(?:EPL|English\.?Premier\.?League|Premier\.?League)\.(?P<date>(?P<year>\d{4})\.(?P<month>\d{2})\.(?P<day>\d{2}))\.(?P<matchup>(?P<away>[A-Za-z0-9&'-]+(?:\.[A-Za-z0-9&'-]+){0,5})\.(?P<separator>Vs|vs|VS|V|v)\.(?P<home>[A-Za-z0-9&'-]+(?:\.(?!(?:<suffix_token>|<extension>)(?:$|\.))[A-Za-z0-9&'-]+){0,5}))(?:\.[^.]+)*\.(?P<extension><extension>)$
         season_selector:
           mode: key
           group: date
@@ -4439,7 +4440,7 @@ pattern_sets:
         # EPL.2026.08.28.Crystal.Palace.vs.Manchester.City, which it would otherwise read
         # as year=2026 + matchweek=08 and file under the wrong season.
         regex: >-
-          (?i)^(?:EPL|English\.?Premier\.?League|Premier\.?League)\.(?P<year>\d{4})\.(?P<matchweek>\d{1,2})\.(?!\d{1,2}\.)(?P<matchup>(?P<away>[A-Za-z0-9&'-]+(?:\.[A-Za-z0-9&'-]+){0,5})\.(?P<separator>Vs|vs|VS|V|v)\.(?P<home>[A-Za-z0-9&'-]+(?:\.(?!(?:<suffix_token>|<extension>)(?:$|\.))[A-Za-z0-9&'-]+){0,5}))(?:\.(?:<suffix_token>|[^.]+))*\.(?P<extension><extension>)$
+          (?i)^(?:EPL|English\.?Premier\.?League|Premier\.?League)\.(?P<year>\d{4})\.(?P<matchweek>\d{1,2})\.(?!\d{1,2}\.)(?P<matchup>(?P<away>[A-Za-z0-9&'-]+(?:\.[A-Za-z0-9&'-]+){0,5})\.(?P<separator>Vs|vs|VS|V|v)\.(?P<home>[A-Za-z0-9&'-]+(?:\.(?!(?:<suffix_token>|<extension>)(?:$|\.))[A-Za-z0-9&'-]+){0,5}))(?:\.[^.]+)*\.(?P<extension><extension>)$
         season_selector:
           mode: round
           group: matchweek
@@ -4456,7 +4457,7 @@ pattern_sets:
       - description: Premier League spaced trailing-date releases
         # Example: EPL 2025 Fulham vs Manchester City 02 12 720pEN60fps Fubo.mkv
         regex: >-
-          (?i)^(?:EPL|English\.?Premier\.?League|Premier\.?League)[\s._-]+(?P<year>\d{4})[\s._-]+(?P<matchup>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2})(?:[\s._-]+(?P<date_year>\d{4}))?(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^(?:EPL|English\.?Premier\.?League|Premier\.?League)[\s._-]+(?P<year>\d{4})[\s._-]+(?P<matchup>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2})(?:[\s._-]+(?P<date_year>\d{4}))?(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: key
           value_template: "{date_year}.{month:0>2}.{day:0>2}"
@@ -4473,7 +4474,7 @@ pattern_sets:
       - description: Premier League spaced leading-date releases
         # Example: EPL 2025 12 03 Liverpool vs Sunderland 2160p50 x264 EN SKY.mkv
         regex: >-
-          (?i)^(?:EPL|English\.?Premier\.?League|Premier\.?League)[\s._-]+(?P<date_year>\d{4})[\s._-]+(?P<month>\d{1,2})[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<matchup>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^(?:EPL|English\.?Premier\.?League|Premier\.?League)[\s._-]+(?P<date_year>\d{4})[\s._-]+(?P<month>\d{1,2})[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<matchup>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: key
           value_template: "{date_year}.{month:0>2}.{day:0>2}"
@@ -4491,7 +4492,7 @@ pattern_sets:
         # Example: EPL.Manchester.City.Vs.Chelsea.04.01.26.SkySportsPremierLeague.2160p.50fps.HDR.NowTV.ts
         # Date format: DD.MM.YY (after teams)
         regex: >-
-          (?i)^(?:EPL|English\.?Premier\.?League|Premier\.?League)\.(?P<matchup>(?P<home>[A-Za-z0-9&'-]+(?:\.[A-Za-z0-9&'-]+){0,5})\.(?P<separator>Vs|vs|VS|V|v)\.(?P<away>[A-Za-z0-9&'-]+(?:\.[A-Za-z0-9&'-]+){0,5}))\.(?P<day>\d{2})\.(?P<month>\d{2})\.(?P<year_short>\d{2})(?:\.(?:<suffix_token>|[^.]+))*\.(?P<extension><extension>)$
+          (?i)^(?:EPL|English\.?Premier\.?League|Premier\.?League)\.(?P<matchup>(?P<home>[A-Za-z0-9&'-]+(?:\.[A-Za-z0-9&'-]+){0,5})\.(?P<separator>Vs|vs|VS|V|v)\.(?P<away>[A-Za-z0-9&'-]+(?:\.[A-Za-z0-9&'-]+){0,5}))\.(?P<day>\d{2})\.(?P<month>\d{2})\.(?P<year_short>\d{2})(?:\.[^.]+)*\.(?P<extension><extension>)$
         season_selector:
           mode: key
           value_template: "20{year_short}.{month}.{day}"
@@ -4540,7 +4541,7 @@ pattern_sets:
       #   Figure Skating USA Grand Prix 2025 Women Free Program 16 11
       - description: ISU Figure Skating Grand Prix with country
         regex: >-
-          (?i)^(?:ISU\s+)?(?:FI?gure\s+Skating)\s+(?:(?P<location>France|China|Canada|Japan|USA|United\s+State[s]?|Finland|Final)\s+)?Grand\s+Prix(?:\s+(?P<location2>France|China|Canada|Japan|USA|United\s+State[s]?|Finland|Final))?\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+(?:<suffix_token>|[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*))*?(?:\.(?P<extension><extension>))?$
+          (?i)^(?:ISU\s+)?(?:FI?gure\s+Skating)\s+(?:(?P<location>France|China|Canada|Japan|USA|United\s+State[s]?|Finland|Final)\s+)?Grand\s+Prix(?:\s+(?P<location2>France|China|Canada|Japan|USA|United\s+State[s]?|Finland|Final))?\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+<release_word>(?:[._-]<release_word>)*)*?(?:\.(?P<extension><extension>))?$
         season_selector:
           mode: title
           group: location
@@ -4648,7 +4649,7 @@ pattern_sets:
       #   European Figure Skating Championship Sheffield 2026 Women Short Program 14 01
       - description: ISU European Figure Skating Championships
         regex: >-
-          (?i)^(?:ISU\s+)?(?P<champ_type>European)\s+(?:FI?gure\s+Skating\s+)?(?:European\s+)?Championships?\s+(?P<location>[A-Za-z]+)\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+(?:<suffix_token>|[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*))*?(?:\.(?P<extension><extension>))?$
+          (?i)^(?:ISU\s+)?(?P<champ_type>European)\s+(?:FI?gure\s+Skating\s+)?(?:European\s+)?Championships?\s+(?P<location>[A-Za-z]+)\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+<release_word>(?:[._-]<release_word>)*)*?(?:\.(?P<extension><extension>))?$
         season_selector:
           mode: key
           group: champ_type
@@ -4666,7 +4667,7 @@ pattern_sets:
       # Example: Figure Skating European Championships Sheffield 2026 Men Free Program 17 01
       - description: ISU European Figure Skating Championships (alt)
         regex: >-
-          (?i)^(?:ISU\s+)?(?:FI?gure\s+Skating\s+)?(?P<champ_type>European)\s+Championships?\s+(?P<location>[A-Za-z]+)\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+(?:<suffix_token>|[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*))*?(?:\.(?P<extension><extension>))?$
+          (?i)^(?:ISU\s+)?(?:FI?gure\s+Skating\s+)?(?P<champ_type>European)\s+Championships?\s+(?P<location>[A-Za-z]+)\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+<release_word>(?:[._-]<release_word>)*)*?(?:\.(?P<extension><extension>))?$
         season_selector:
           mode: key
           group: champ_type
@@ -4686,7 +4687,7 @@ pattern_sets:
       #   ISU Figure Skating Four Countinents Championships 2026 Ice Dancing Free Program 23 01
       - description: ISU Four Continents Figure Skating Championships
         regex: >-
-          (?i)^(?:ISU\s+)?(?:FI?gure\s+Skating\s+)?(?P<champ_type>Four)\s+Contin?ents?\s+(?:Championships?\s+)?(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+(?:<suffix_token>|[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*))*?(?:\.(?P<extension><extension>))?$
+          (?i)^(?:ISU\s+)?(?:FI?gure\s+Skating\s+)?(?P<champ_type>Four)\s+Contin?ents?\s+(?:Championships?\s+)?(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+<release_word>(?:[._-]<release_word>)*)*?(?:\.(?P<extension><extension>))?$
         season_selector:
           mode: key
           group: champ_type
@@ -4706,7 +4707,7 @@ pattern_sets:
       #   Figure Skating World Championships 2026 Women Free Program 26 03
       - description: ISU World Figure Skating Championships
         regex: >-
-          (?i)^(?:ISU\s+)?(?P<champ_type>World)\s+(?:FI?gure\s+Skating\s+)?(?:World\s+)?Championships?\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+(?:<suffix_token>|[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*))*?(?:\.(?P<extension><extension>))?$
+          (?i)^(?:ISU\s+)?(?P<champ_type>World)\s+(?:FI?gure\s+Skating\s+)?(?:World\s+)?Championships?\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+<release_word>(?:[._-]<release_word>)*)*?(?:\.(?P<extension><extension>))?$
         season_selector:
           mode: key
           group: champ_type
@@ -4724,7 +4725,7 @@ pattern_sets:
       # Example: Figure Skating World Championships 2026 Women Free Program 26 03
       - description: ISU World Figure Skating Championships (alt)
         regex: >-
-          (?i)^(?:ISU\s+)?(?:FI?gure\s+Skating\s+)?(?P<champ_type>World)\s+Championships?\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+(?:<suffix_token>|[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*))*?(?:\.(?P<extension><extension>))?$
+          (?i)^(?:ISU\s+)?(?:FI?gure\s+Skating\s+)?(?P<champ_type>World)\s+Championships?\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+<release_word>(?:[._-]<release_word>)*)*?(?:\.(?P<extension><extension>))?$
         season_selector:
           mode: key
           group: champ_type
@@ -4742,7 +4743,7 @@ pattern_sets:
       # For filenames that don't have clear country names
       - description: ISU Figure Skating Grand Prix date-based fallback
         regex: >-
-          (?i)^(?:ISU\s+)?(?:FI?gure\s+Skating)\s+Grand\s+Prix\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+(?:<suffix_token>|[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*))*?(?:\.(?P<extension><extension>))?$
+          (?i)^(?:ISU\s+)?(?:FI?gure\s+Skating)\s+Grand\s+Prix\s+(?P<year>\d{4})\s+(?P<session>(?:Men(?:'?s)?|Women(?:'?s)?|Ladies|Pairs|Mixed\s+Pairs|Ice\s+Danc(?:e|ing)|Dance|Mixed)\s+(?:Short\s+Program|Free\s+Program|Free\s+Skate|Free\s+Dance|Rhythm\s+Dance|Free|Short)|Exhibition\s+Gala|Gala)\s+(?P<day>\d{2})\s+(?P<month>\d{2})(?:\s+<release_word>(?:[._-]<release_word>)*)*?(?:\.(?P<extension><extension>))?$
         season_selector:
           mode: key
           group: month
@@ -4769,7 +4770,7 @@ pattern_sets:
     patterns:
       - description: Figure Skating Grand Prix date-based releases
         regex: >-
-          (?i)^Figure\s+Skating(?:(?:\s+(?!Grand\b)[A-Za-z&''-]+)+)?\s+Grand\s+Prix(?:(?:\s+(?!\d{4})[A-Za-z&''-]+)+)?\s+(?P<year>\d{4})\s+(?P<session>[A-Za-z&''-]+(?:\s+[A-Za-z&''-]+)*)\s+(?P<event_date>\d{2}(?:[ .-]\d{2})(?:[ .-]\d{4})?)(?:\s+(?:<suffix_token>|[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*))*?(?:\.(?P<extension><extension>))?$
+          (?i)^Figure\s+Skating(?:(?:\s+(?!Grand\b)[A-Za-z&''-]+)+)?\s+Grand\s+Prix(?:(?:\s+(?!\d{4})[A-Za-z&''-]+)+)?\s+(?P<year>\d{4})\s+(?P<session>[A-Za-z&''-]+(?:\s+[A-Za-z&''-]+)*)\s+(?P<event_date>\d{2}(?:[ .-]\d{2})(?:[ .-]\d{4})?)(?:\s+<release_word>(?:[._-]<release_word>)*)*?(?:\.(?P<extension><extension>))?$
         season_selector:
           mode: key
           group: event_date
@@ -5050,7 +5051,7 @@ pattern_sets:
         # Example: NFL 2025 2026 Week 18 New Orleans Saints @ Atlanta Falcons 720p 60fps.mkv
         # Example: NFL 2025 2026 Week 18 Dallas Cowboys @ New York Giants 04 01 1080pEN30fps.mkv
         regex: >-
-          (?i)^NFL[\s._-]+(?P<start_year>\d{4})[\s._-]+(?P<end_year>\d{4})[\s._-]+Week[\s._-]+(?P<week>\d{1,2})[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2}))?(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^NFL[\s._-]+(?P<start_year>\d{4})[\s._-]+(?P<end_year>\d{4})[\s._-]+Week[\s._-]+(?P<week>\d{1,2})[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2}))?(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: week
           group: week
@@ -5067,7 +5068,7 @@ pattern_sets:
         # Example: NFL 07-12-2025 Week14 Houston Texans vs Arizona Cardinals 1080p WEB.mkv
         # Example: NFL 07-12-2025 Week 14 Houston Texans vs Arizona Cardinals 1080p WEB.mkv
         regex: >-
-          (?i)^NFL[\s._-]+(?P<day>\d{2})-(?P<month>\d{2})-(?P<year>\d{4})[\s._-]+Week[\s._-]?(?P<week>\d{1,2})[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^NFL[\s._-]+(?P<day>\d{2})-(?P<month>\d{2})-(?P<year>\d{4})[\s._-]+Week[\s._-]?(?P<week>\d{1,2})[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: week
           group: week
@@ -5084,7 +5085,7 @@ pattern_sets:
         # Example: NFL 25-01-2026 AFC Championship New England Patriots vs Denver Broncos 1080p60_EN_CBS.mkv
         # Example: NFL 25-01-2026 NFC Championship Los Angeles Rams vs Seattle Seahawks 1080p60_EN_FOX.mkv
         regex: >-
-          (?i)^NFL[\s._-]+(?P<day>\d{2})-(?P<month>\d{2})-(?P<year>\d{4})[\s._-]+(?:(?P<conference>AFC|NFC)[\s._-]+)?(?P<round>Championship|Wild[\s._-]*Card|Divisional|Super[\s._-]*Bowl)[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^NFL[\s._-]+(?P<day>\d{2})-(?P<month>\d{2})-(?P<year>\d{4})[\s._-]+(?:(?P<conference>AFC|NFC)[\s._-]+)?(?P<round>Championship|Wild[\s._-]*Card|Divisional|Super[\s._-]*Bowl)[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?P<separator>vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: title
           group: round
@@ -5106,7 +5107,7 @@ pattern_sets:
         # Example: NFL.2026.02.08.Super.Bowl.LX.Seattle.Seahawks.Vs.New.England.Patriots.1080p.HDTV.H264-DARKSPORT.mkv
         # Example: NFL.2026.01.25.AFC.Championship.New.England.Patriots.Vs.Denver.Broncos.720p.mkv
         regex: >-
-          (?i)^NFL[\s._-]+(?P<year>\d{4})[\s._-]+(?P<month>\d{2})[\s._-]+(?P<day>\d{2})[\s._-]+(?:(?:AFC|NFC)[\s._-]+)?(?P<round>Championship|Wild[\s._-]*Card|Divisional|Super[\s._-]*Bowl)(?:[\s._-]+[IVXLCDM]+)?[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?:vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^NFL[\s._-]+(?P<year>\d{4})[\s._-]+(?P<month>\d{2})[\s._-]+(?P<day>\d{2})[\s._-]+(?:(?:AFC|NFC)[\s._-]+)?(?P<round>Championship|Wild[\s._-]*Card|Divisional|Super[\s._-]*Bowl)(?:[\s._-]+[IVXLCDM]+)?[\s._-]+(?P<session>(?P<away><matchup_team>)[\s._-]+(?:vs\.?|v|at|@)[\s._-]+(?P<home><matchup_team>))(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: title
           group: round
@@ -5265,7 +5266,7 @@ pattern_sets:
       # Example: WTA Adelaide 2025 Final Sabalenka vs Keys 15 01 1080p WEB.mkv
       - description: WTA generic with tournament date matchup
         regex: >-
-          (?i)^WTA[\s._-]+(?P<tournament>[A-Za-z]+(?:[\s._-]+[A-Za-z]+)?)[\s._-]+(?P<year>\d{4})[\s._-]+(?:(?P<round_name>First[\s._-]?Round|Second[\s._-]?Round|Third[\s._-]?Round|Fourth[\s._-]?Round|R(?:ound[\s._-]?)?(?:of[\s._-]?)?(?:16|32|64|128)|Quarterfinal[s]?|QF|Semi[\s._-]?Final[s]?|SF|Final[s]?|F)[\s._-]+)?(?P<session>(?P<player1>[A-Za-z''À-ÖØ-öø-ÿ]+(?:[\s._-][A-Za-z''À-ÖØ-öø-ÿ]+)?)[\s._-]+(?:vs?|VS?|V)[\s._-]+(?P<player2>[A-Za-z''À-ÖØ-öø-ÿ]+(?:[\s._-][A-Za-z''À-ÖØ-öø-ÿ]+)?))(?:[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2}))?(?:[\s._-]+(?:<suffix_token>|[A-Za-z0-9]+))*\.(?P<extension><extension>)$
+          (?i)^WTA[\s._-]+(?P<tournament>[A-Za-z]+(?:[\s._-]+[A-Za-z]+)?)[\s._-]+(?P<year>\d{4})[\s._-]+(?:(?P<round_name>First[\s._-]?Round|Second[\s._-]?Round|Third[\s._-]?Round|Fourth[\s._-]?Round|R(?:ound[\s._-]?)?(?:of[\s._-]?)?(?:16|32|64|128)|Quarterfinal[s]?|QF|Semi[\s._-]?Final[s]?|SF|Final[s]?|F)[\s._-]+)?(?P<session>(?P<player1>[A-Za-z''À-ÖØ-öø-ÿ]+(?:[\s._-][A-Za-z''À-ÖØ-öø-ÿ]+)?)[\s._-]+(?:vs?|VS?|V)[\s._-]+(?P<player2>[A-Za-z''À-ÖØ-öø-ÿ]+(?:[\s._-][A-Za-z''À-ÖØ-öø-ÿ]+)?))(?:[\s._-]+(?P<day>\d{1,2})[\s._-]+(?P<month>\d{1,2}))?(?:[\s._-]+<release_word>)*\.(?P<extension><extension>)$
         season_selector:
           mode: title
           group: tournament

@@ -20,8 +20,6 @@ on:
       - 'requirements.lock'
       - 'requirements-dev.lock'
       - 'Dockerfile'
-      - '.trivyignore'
-      - '.trivyignore.yaml'
       - '.github/workflows/security-scan.yml'
   pull_request:
     paths:
@@ -30,8 +28,6 @@ on:
       - 'requirements.lock'
       - 'requirements-dev.lock'
       - 'Dockerfile'
-      - '.trivyignore'
-      - '.trivyignore.yaml'
       - '.github/workflows/security-scan.yml'
   schedule:
     # Run every Monday at 9:00 AM UTC
@@ -52,29 +48,22 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Install pip-audit
-        run: pip install pip-audit
+        run: pip install --require-hashes --no-deps -r requirements-dev.lock
 
-      - name: Scan requirements.txt for vulnerabilities
-        run: pip-audit -r requirements.txt --desc
-
-      - name: Scan requirements-dev.txt for vulnerabilities
-        run: pip-audit -r requirements-dev.txt --desc
-
-      # requirements.lock is the file the Docker image installs
-      # (Dockerfile: pip install --require-hashes -r /app/requirements.lock),
-      # so it is the one that must be clean for the shipped artifact.
+      # The lock files are what gets installed: requirements.lock in the Docker
+      # image, requirements-dev.lock in the tests and the docs build.
       - name: Scan requirements.lock for vulnerabilities
-        run: pip-audit -r requirements.lock --desc
+        run: pip-audit -r requirements.lock --disable-pip --require-hashes --desc
 
-  # Note: Docker image scan reports vulnerabilities for visibility but does not
-  # block builds. Base image vulnerabilities (Debian trixie) are third-party
-  # issues outside our control. Python dependency vulnerabilities are caught by
-  # pip-audit in the python-dependency-scan job which DOES block on issues.
-  #
-  # See .trivyignore.yaml for documented CVE exceptions.
+      - name: Scan requirements-dev.lock for vulnerabilities
+        run: pip-audit -r requirements-dev.lock --disable-pip --require-hashes --desc
+
+  # Reports vulnerabilities in the finished image without blocking the build:
+  # Debian has no fixed package for what it finds. Nothing is ignored or hidden.
+  # Python packages are checked by python-dependency-scan, which does block.
   docker-image-scan:
     runs-on: ubuntu-latest
     steps:
@@ -88,16 +77,15 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: 'playbook:scan'
+          version: 'v0.77.0'
+          cache: false
           format: 'sarif'
           output: 'trivy-results.sarif'
           severity: 'HIGH,CRITICAL'
-          # Report only mode: base image CVEs are third-party issues
-          # Python deps are validated by pip-audit which DOES block
           exit-code: '0'
-          trivyignores: '.trivyignore'
 
       - name: Upload Trivy results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: 'trivy-results.sarif'
@@ -107,5 +95,7 @@ jobs:
         if: always()
         with:
           image-ref: 'playbook:scan'
+          version: 'v0.77.0'
+          cache: false
           format: 'table'
           severity: 'HIGH,CRITICAL'

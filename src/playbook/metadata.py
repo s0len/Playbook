@@ -10,7 +10,7 @@ import datetime as dt
 import json
 import logging
 import threading
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -339,12 +339,15 @@ def _compute_content_hash(show: Show, show_slug: str) -> str:
     This hash captures the inputs that affect the fingerprint:
     - show_slug (identifier for the show)
     - show.metadata (raw metadata content)
+    - every season and episode, since the API's show document lists its
+      seasons without their episodes
 
     Returns a deterministic SHA1 hash string.
     """
     content_payload = {
         "show_slug": show_slug,
         "metadata": show.metadata,
+        "seasons": [asdict(season) for season in show.seasons],
     }
     serialized = json.dumps(
         content_payload,

@@ -381,6 +381,7 @@ class Processor:
                 source: Path(record.destination_path) for source, record in removed_records.items()
             }
             self._state.stale_records = removed_records
+            self._renumber_library_files(removed_records.values(), runtimes)
         stats = ProcessingStats()
         run_started = time.perf_counter()
         scan_started_at = datetime.now()
@@ -536,6 +537,61 @@ class Processor:
         finally:
             if not self.config.settings.dry_run:
                 self.metadata_fingerprints.save()
+
+    def _renumber_library_files(self, records: Iterable[ProcessedFileRecord], runtimes: list[SportRuntime]) -> None:
+        """Rename library files whose download is gone and whose episode number changed."""
+        from .reconciliation import renumber_library_files
+
+        by_sport = {runtime.sport.id: runtime for runtime in runtimes}
+
+        def match_source(record: ProcessedFileRecord) -> SportFileMatch | None:
+            source_path = Path(record.source_path)
+            runtime = by_sport.get(record.sport_id)
+            if runtime is None or self.manual_override_store.get_override(source_path.name):
+                return None
+            try:
+                return self._match_name(source_path, runtime)
+            except Exception as exc:  # noqa: BLE001
+                LOGGER.warning(
+                    self._format_log("Library File Not Checked", {"Source": source_path.name, "Error": exc}),
+                )
+                return None
+
+        renamed = renumber_library_files(
+            records, match_source, self.processed_store, dry_run=self.config.settings.dry_run
+        )
+        self._state.touched_destinations.update(self._format_relative_destination(new) for new in renamed.values())
+
+    def _match_name(self, source_path: Path, runtime: SportRuntime) -> SportFileMatch | None:
+        """Match a source by its name alone, without linking anything."""
+        try:
+            relative_path = str(source_path.relative_to(self.config.settings.source_dir))
+        except ValueError:
+            relative_path = None
+        detection = match_file_to_episode(
+            source_path.name,
+            runtime.sport,
+            runtime.show,
+            runtime.patterns,
+            suppress_warnings=True,
+            metadata_loader=self._dynamic_loader.get_show_for_year if runtime.is_dynamic else None,
+            relative_path=relative_path,
+        )
+        if not detection:
+            return None
+        show = detection.get("show") or runtime.show
+        season, episode, pattern = detection["season"], detection["episode"], detection["pattern"]
+        context = self._build_context(runtime, source_path, season, episode, detection["groups"], show)
+        return SportFileMatch(
+            source_path=source_path,
+            destination_path=self._build_destination(runtime, pattern, context),
+            show=show,
+            season=season,
+            episode=episode,
+            pattern=pattern,
+            context=context,
+            sport=runtime.sport,
+        )
 
     def _gather_source_files(self, stats: ProcessingStats | None = None) -> Iterable[Path]:
         """Discover and yield source files for processing.

@@ -15,6 +15,11 @@ jobs:
       matrix:
         # 3.12 is the floor in requires-python; 3.14 is what the Docker image runs.
         python-version: ['3.12', '3.14']
+        # newest: the latest versions pyproject.toml allows. locked: what the image ships.
+        dependencies: [newest]
+        include:
+          - python-version: '3.14'
+            dependencies: locked
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,7 +30,14 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install the package with dev and GUI extras
+        if: matrix.dependencies == 'newest'
         run: pip install -e '.[dev,gui]'
+
+      - name: Install the locked versions
+        if: matrix.dependencies == 'locked'
+        run: |
+          pip install --require-hashes --no-deps -r requirements-dev.lock
+          pip install --no-deps -e .
 
       - name: Run pytest
         run: pytest -q

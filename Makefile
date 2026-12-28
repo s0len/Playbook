@@ -43,7 +43,7 @@ verify-deps:
 	@if [ ! -f requirements.lock ]; then echo "ERROR: requirements.lock not found. Run 'make lock' first."; exit 1; fi
 	@if [ ! -f requirements-dev.lock ]; then echo "ERROR: requirements-dev.lock not found. Run 'make lock' first."; exit 1; fi
 	@echo "Checking requirements.lock can be parsed..."
-	@pip install --require-hashes --dry-run -r requirements.lock > /dev/null 2>&1 || (echo "ERROR: requirements.lock verification failed"; exit 1)
+	@pip install --require-hashes --no-deps --dry-run -r requirements.lock > /dev/null 2>&1 || (echo "ERROR: requirements.lock verification failed"; exit 1)
 	@echo "Checking requirements-dev.lock can be parsed..."
-	@pip install --require-hashes --dry-run -r requirements-dev.lock > /dev/null 2>&1 || (echo "ERROR: requirements-dev.lock verification failed"; exit 1)
+	@pip install --require-hashes --no-deps --dry-run -r requirements-dev.lock > /dev/null 2>&1 || (echo "ERROR: requirements-dev.lock verification failed"; exit 1)
 	@echo "✓ Lock files are valid and ready to use"

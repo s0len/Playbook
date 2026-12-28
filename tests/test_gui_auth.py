@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+from types import SimpleNamespace
+
 import pytest
 
 pytest.importorskip("nicegui")
+
+from starlette.requests import Request
 
 from playbook.gui import auth
 from playbook.gui.auth import (
@@ -12,6 +17,7 @@ from playbook.gui.auth import (
     is_public_path,
     resolve_auth_config,
     resolve_storage_secret,
+    safe_return_path,
     verify_credentials,
 )
 
@@ -87,6 +93,57 @@ class TestIsPublicPath:
     @pytest.mark.parametrize("path", ["/", "/config", "/sports", "/api/stats", "/unmatched"])
     def test_protected(self, path: str) -> None:
         assert is_public_path(path) is False
+
+
+class TestSafeReturnPath:
+    @pytest.mark.parametrize("path", ["/", "/config", "/sports/formula1", "/unmatched"])
+    def test_keeps_own_pages(self, path: str) -> None:
+        assert safe_return_path(path) == path
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "//evil.example/x",
+            "///evil.example",
+            "/\\evil.example",
+            "/\t/evil.example",
+            "https://evil.example",
+            "evil",
+            "",
+            "/" + "x" * 500,
+        ],
+    )
+    def test_never_leaves_the_site(self, path: str) -> None:
+        assert safe_return_path(path) == "/"
+
+
+class TestAuthMiddleware:
+    @pytest.mark.parametrize(
+        ("path", "location"),
+        [
+            ("/config", "/login?return_to=/config"),
+            ("/sports/a b&c", "/login?return_to=/sports/a%20b%26c"),
+            ("//evil.example/x", "/login?return_to=/"),
+        ],
+    )
+    def test_anonymous_visit_stores_nothing(self, monkeypatch: pytest.MonkeyPatch, path: str, location: str) -> None:
+        user: dict[str, object] = {}
+        monkeypatch.setattr(auth, "app", SimpleNamespace(storage=SimpleNamespace(user=user)))
+        request = Request(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": path,
+                "query_string": b"",
+                "headers": [],
+                "server": ("playbook", 80),
+            }
+        )
+
+        response = asyncio.run(auth.AuthMiddleware(app=None).dispatch(request, call_next=None))
+
+        assert response.headers["location"] == location
+        assert user == {}
 
 
 class TestStorageSecret:

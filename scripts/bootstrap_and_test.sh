@@ -23,7 +23,7 @@ pip install --upgrade pip
 # Install production dependencies with hash verification if lock file exists
 if [[ -f "${PROJECT_ROOT}/requirements.lock" ]]; then
   echo "[bootstrap] Installing requirements.lock with hash verification..."
-  pip install --require-hashes -r "${PROJECT_ROOT}/requirements.lock"
+  pip install --require-hashes --no-deps -r "${PROJECT_ROOT}/requirements.lock"
 elif [[ -f "${PROJECT_ROOT}/requirements.txt" ]]; then
   echo "[bootstrap] Installing requirements.txt (lock file not found)..."
   pip install -r "${PROJECT_ROOT}/requirements.txt"
@@ -34,7 +34,7 @@ fi
 # Install development dependencies with hash verification if lock file exists
 if [[ -f "${PROJECT_ROOT}/requirements-dev.lock" ]]; then
   echo "[bootstrap] Installing requirements-dev.lock with hash verification..."
-  pip install --require-hashes -r "${PROJECT_ROOT}/requirements-dev.lock"
+  pip install --require-hashes --no-deps -r "${PROJECT_ROOT}/requirements-dev.lock"
 elif [[ -f "${PROJECT_ROOT}/requirements-dev.txt" ]]; then
   echo "[bootstrap] Installing requirements-dev.txt (lock file not found)..."
   pip install -r "${PROJECT_ROOT}/requirements-dev.txt"

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "playbook"
-version = "2.25.1"
+version = "2.25.2"
 description = "Automated file matching, renaming, and metadata for sports content in Plex"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -24,7 +24,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "PyYAML==6.0.3",
+    "PyYAML==6.0.5",
     "jsonschema==4.26.0",
     "requests==2.34.2",
     "python-dateutil==4.0.0",
@@ -40,12 +40,12 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=9.2.0,<10",
-    "mkdocs-material>=9.8.2,<10",
+    "mkdocs-material>=9.8.3,<10",
     "ruff>=0.17.6",
     "pre-commit>=4.7.0",
 ]
 gui = [
-    "nicegui>=4.0.0",
+    "nicegui>=4.2.0",
 ]
 
 [project.urls]

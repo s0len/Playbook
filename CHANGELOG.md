@@ -1,3 +1,31 @@
+## [2.25.2] - 2026-12-28
+
+### Fixed
+- **Files kept their old number when only episode numbers changed on TVSportsDB.** The metadata fingerprint took a shortcut when the show document was unchanged, but that document lists its seasons without their episodes. A renumbering inside a season was therefore never noticed, and Plex showed the file as whatever event had taken over the number. The shortcut now covers every season and episode.
+- **Library files whose download is gone now follow their episode too.** A metadata change removes every record of the sport so its files are processed again. For a file whose source had been deleted that lost the record, and the library file stayed on the old number for good. Such records are now kept, and the library file is renamed when the source's name matches another episode number. An existing file is never replaced, and a file that no longer matches stays where it is.
+
+### Security
+- **`orjson` is gone from the image.** `orjson` 3.13.0 has four known vulnerabilities, one of them critical, and no fixed release. NiceGUI used it to read every message from the browser, also before login, so `GUI_PASSWORD` did not protect against them. NiceGUI 4.2.0 no longer needs it. It asks for the fork `meteorjson` instead, which has three known vulnerabilities of its own without a fixed release, so that package is left out too and NiceGUI uses Python's own `json`. An installation with `pip install -r requirements.txt` still gets `meteorjson`.
+- **NiceGUI 4.2.0** (was 4.0.0) also closes its own GHSA-v8r2-w4jh-4x2g, GHSA-3j25-8769-7hhq and GHSA-78p7-qr38-4v6c, and brings DOMPurify 3.5.1 and Quasar 2.35.3. No code changes were needed: every page, dialog and settings tab gave the same result in headless Chromium under 4.0.0 and 4.2.0, with no console errors or failed requests.
+- **The login page could send you to another site.** Opening a link such as `https://playbook.example//evil.example` while logged out made Playbook remember `//evil.example` and go there right after a correct login. Only pages of Playbook itself are remembered now.
+- **A file name could lock Playbook up completely.** 29 of the 88 built-in patterns took twice as long for every extra word such as `1080p` in a name, so one download with a long, odd name could stop both the matching and the web interface until Playbook was restarted. NBA, NHL, NFL, Premier League, Champions League, UFC, MotoGP, figure skating and WTA were affected. The patterns now have only one way to read a name. They match the same names as before, and figure skating also accepts `DD+` in a few more places. Patterns in your own config can still have this flaw.
+- **Visitors who were not logged in could fill the disk.** With `GUI_PASSWORD` set, every request without a session saved a small file with the address, whatever its length. The address is now carried by the login link instead.
+- Updated because the locked version had a known vulnerability, or for `markdown-it-py` and `pygments` a denial of service fix that never got an advisory: `starlette` 1.11.2, `python-multipart` 0.0.36, `urllib3` 2.8.1, `PyYAML` 6.0.5, `docutils` 0.23.2, `httpx2` and `httpcore2` 2.18.2, `markdown2` 2.5.6, `markdown-it-py` 4.4.0, `pygments` 2.21.1 and `python-dotenv` 1.2.5. Development tools: `filelock` 4.7.0, `virtualenv` 21.19.0, `platformdirs` 4.14.8, `python-discovery` 1.9.9 and `mkdocs-material` 9.8.3.
+- The copy of `pip` that Python keeps in `ensurepip`, with an old `setuptools` inside, no longer ships in the image.
+- CI: `github/codeql-action` 4.39.7, `softprops/action-gh-release` 3.0.6 and Trivy 0.77.0, all for known vulnerabilities. The Trivy steps no longer use `actions/cache`, whose version there bundles a vulnerable `fast-xml-parser`.
+
+### Changed
+- The security check now audits the lock files exactly as written, development tools included. It used to resolve `requirements.txt` to the newest versions, which says nothing about what the image installs, and it stopped at the first failing file. The scan of 2.25.2 therefore reported `orjson` but never reached the vulnerable `docutils` and `filelock` in the lock files.
+- The lock files are installed with `--no-deps`, because NiceGUI asks for a package that is left out of them. `scripts/generate_lockfiles.sh` takes extra `pip-compile` arguments, for example `--upgrade-package docutils`.
+- CI also runs the tests with the locked versions that the image ships, next to the newest ones `pyproject.toml` allows.
+- `.trivyignore` and `.trivyignore.yaml` are removed. They were written for an older base image and no longer matched anything in the current one. `docs/security.md` now describes what the checks do: a known vulnerability in a locked Python package blocks the build, findings in the base image are reported.
+
+### Known issues
+- `httpx` 0.28.1 has two known denial of service vulnerabilities (CVE-2026-142228, high, and CVE-2026-142229, medium) and no fixed release. Playbook uses it only for `api.tvsportsdb.com`, so the attacker would have to control that service.
+- `docutils`, `anyio` and `markdown2` (CVE-2026-118694) each have advisories without a fixed release, and so do some JavaScript libraries bundled with NiceGUI. None of them can be reached through Playbook.
+- `pymdown-extensions` 13.1, used only to build the documentation, has three known denial of service vulnerabilities. The fix is in 14.0, a new major version.
+- The Debian 13 base image has 53 findings rated high in Trivy, none with a fixed package. None was found to be reachable through Playbook.
+
 ## [2.25.1] - 2026-12-05
 
 ### Fixed

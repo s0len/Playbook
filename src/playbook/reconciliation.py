@@ -8,10 +8,15 @@ loop to clean up stale records and detect orphan destination files.
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
+from collections.abc import Callable, Iterable
+from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from .models import SportFileMatch
     from .persistence import ProcessedFileRecord, ProcessedFileStore
 
 LOGGER = logging.getLogger(__name__)
@@ -92,3 +97,83 @@ def detect_destination_mismatch(
     # The file at this destination was matched to a DIFFERENT episode.
     # This is a mismatch that should be corrected.
     return True, existing_record
+
+
+def renumber_library_files(
+    records: Iterable[ProcessedFileRecord],
+    match_source: Callable[[ProcessedFileRecord], SportFileMatch | None],
+    processed_store: ProcessedFileStore,
+    *,
+    dry_run: bool,
+) -> dict[Path, Path]:
+    """Keep library files on their episode after its number changed, when the download is gone.
+
+    A metadata change removes every record of the sport so its sources are processed again. A
+    record whose source no longer exists would be lost that way, and its library file would keep
+    the old number. Such records are put back. When the source's name now matches another season
+    or episode number, the library file is renamed to it. An existing file is never replaced.
+
+    Args:
+        records: Records removed because of the metadata change.
+        match_source: Matches a record's source name against the current metadata.
+        processed_store: The persistence store the records are put back into.
+        dry_run: If True, only log what would be renamed.
+
+    Returns:
+        Old path -> new path for every renamed file.
+    """
+    by_destination: dict[Path, list[ProcessedFileRecord]] = defaultdict(list)
+    for record in records:
+        destination = Path(record.destination_path)
+        if destination.is_file() and not Path(record.source_path).exists():
+            processed_store.record_processed(record)
+            by_destination[destination].append(record)
+
+    pending: dict[Path, SportFileMatch] = {}
+    for destination, group in by_destination.items():
+        active = next((r for r in group if r.status not in ("skipped", "superseded", "error")), None)
+        match = match_source(active) if active else None
+        if (
+            match is not None
+            and match.show.key == active.show_id
+            and (match.season.index, match.episode.index) != (active.season_index, active.episode_index)
+            and match.destination_path != destination
+        ):
+            pending[destination] = match
+
+    renamed: dict[Path, Path] = {}
+    progress = True
+    while pending and progress:
+        progress = False
+        for old, match in list(pending.items()):
+            new = match.destination_path
+            if new.exists():
+                continue
+            del pending[old]
+            progress = True
+            if dry_run:
+                LOGGER.info("Dry-Run: would renumber library file: %s -> %s", old, new)
+                continue
+            try:
+                new.parent.mkdir(parents=True, exist_ok=True)
+                old.rename(new)
+            except OSError as exc:
+                LOGGER.warning("Failed to renumber library file %s -> %s: %s", old, new, exc)
+                continue
+            for record in by_destination[old]:
+                processed_store.record_processed(
+                    replace(
+                        record,
+                        destination_path=str(new),
+                        season_index=match.season.index,
+                        episode_index=match.episode.index,
+                        processed_at=datetime.now(),
+                    )
+                )
+            renamed[old] = new
+            LOGGER.info("Renumbered library file: %s -> %s", old.name, new.name)
+
+    for old, match in pending.items():
+        LOGGER.warning("Library file not renumbered, %s already exists: %s", match.destination_path, old)
+
+    return renamed

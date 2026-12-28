@@ -23,6 +23,11 @@ jobs:
       matrix:
         # 3.12 is the floor in requires-python; 3.14 is what the Docker image runs.
         python-version: ['3.12', '3.14']
+        # newest: the latest versions pyproject.toml allows. locked: what the image ships.
+        dependencies: [newest]
+        include:
+          - python-version: '3.14'
+            dependencies: locked
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,7 +38,14 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install the package with dev and GUI extras
+        if: matrix.dependencies == 'newest'
         run: pip install -e '.[dev,gui]'
+
+      - name: Install the locked versions
+        if: matrix.dependencies == 'locked'
+        run: |
+          pip install --require-hashes --no-deps -r requirements-dev.lock
+          pip install --no-deps -e .
 
       - name: Run pytest
         run: pytest -q
@@ -48,28 +60,22 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Install pip-audit
-        run: pip install pip-audit
+        run: pip install --require-hashes --no-deps -r requirements-dev.lock
 
-      - name: Scan requirements.txt for vulnerabilities
-        run: pip-audit -r requirements.txt --desc
-
-      - name: Scan requirements-dev.txt for vulnerabilities
-        run: pip-audit -r requirements-dev.txt --desc
-
-      # requirements.lock is what the Docker image installs, so it is the file
-      # that must be clean before an image is pushed.
+      # The lock files are what gets installed: requirements.lock in the Docker
+      # image, requirements-dev.lock in the tests and the docs build.
       - name: Scan requirements.lock for vulnerabilities
-        run: pip-audit -r requirements.lock --desc
+        run: pip-audit -r requirements.lock --disable-pip --require-hashes --desc
 
-  # Note: Docker image scan reports vulnerabilities for visibility but does not
-  # block builds. Base image vulnerabilities (Debian trixie) are third-party
-  # issues outside our control. Python dependency vulnerabilities are caught by
-  # pip-audit in python-dependency-scan which DOES block on issues.
-  #
-  # See .trivyignore.yaml for documented CVE exceptions.
+      - name: Scan requirements-dev.lock for vulnerabilities
+        run: pip-audit -r requirements-dev.lock --disable-pip --require-hashes --desc
+
+  # Reports vulnerabilities in the finished image without blocking the build:
+  # Debian has no fixed package for what it finds. Nothing is ignored or hidden.
+  # Python packages are checked by python-dependency-scan, which does block.
   docker-image-scan:
     runs-on: ubuntu-latest
     permissions:
@@ -86,16 +92,15 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: 'playbook:scan'
+          version: 'v0.77.0'
+          cache: false
           format: 'sarif'
           output: 'trivy-results.sarif'
           severity: 'HIGH,CRITICAL'
-          # Report only mode: base image CVEs are third-party issues
-          # Python deps are validated by pip-audit which DOES block
           exit-code: '0'
-          trivyignores: '.trivyignore'
 
       - name: Upload Trivy results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with:
           sarif_file: 'trivy-results.sarif'
@@ -105,6 +110,8 @@ jobs:
         if: always()
         with:
           image-ref: 'playbook:scan'
+          version: 'v0.77.0'
+          cache: false
           format: 'table'
           severity: 'HIGH,CRITICAL'
 
@@ -180,7 +187,7 @@ jobs:
           cat /tmp/release-notes.md
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         if: startsWith(github.ref, 'refs/tags/v')
         with:
           tag_name: ${{ github.ref_name }}

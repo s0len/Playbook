@@ -22,11 +22,13 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# pip is only needed to install the locked dependencies. Remove it afterwards so
-# its vendored libraries (urllib3, msgpack, ...) don't ship in the runtime image.
+# pip is only needed to install the locked dependencies. Remove it afterwards,
+# along with the copy in ensurepip, so its vendored libraries (urllib3, msgpack,
+# setuptools, ...) don't ship in the runtime image.
 COPY requirements.lock /app/requirements.lock
-RUN pip install --require-hashes -r /app/requirements.lock \
-    && pip uninstall -y pip
+RUN pip install --require-hashes --no-deps -r /app/requirements.lock \
+    && pip uninstall -y pip \
+    && rm -rf /usr/local/lib/python3.*/ensurepip
 
 COPY src /app/src
 COPY entrypoint.sh /entrypoint.sh

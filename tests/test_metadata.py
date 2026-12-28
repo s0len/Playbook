@@ -249,6 +249,17 @@ class TestComputeShowFingerprint:
         # Should return the same object when content hash matches
         assert fp2 is fp1
 
+    def test_cached_fingerprint_not_reused_when_only_an_episode_number_changed(self) -> None:
+        """The API's show document has no episodes, so show.metadata stays the same on a renumbering."""
+        fp1 = compute_show_fingerprint(self._make_show(), "test-show")
+
+        renumbered = self._make_show()
+        renumbered.seasons[0].episodes[0].index += 4
+
+        fp2 = compute_show_fingerprint(renumbered, "test-show", cached_fingerprint=fp1)
+
+        assert fp2.digest != fp1.digest
+
     def test_cached_fingerprint_not_reused_when_changed(self) -> None:
         """Test that new fingerprint is computed when content changes."""
         show1 = self._make_show()
