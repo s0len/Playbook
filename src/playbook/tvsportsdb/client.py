@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import httpx
+import httpx2
 
 from .cache import TVSportsDBCache
 from .models import (
@@ -28,6 +28,9 @@ API_BASE_URL = "https://api.tvsportsdb.com/api/v1"
 
 MAX_RETRIES = 3
 RETRY_BACKOFF = 1.0
+
+# The largest real response is under 1 MB
+MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 
 
 class TVSportsDBError(Exception):
@@ -63,8 +66,24 @@ class TVSportsDBClient:
         """
         self.base_url = API_BASE_URL
         self.cache = TVSportsDBCache(cache_dir / "tvsportsdb", ttl_hours)
-        self._client = httpx.Client(timeout=timeout, follow_redirects=True)
+        self._client = httpx2.Client(timeout=timeout)
         self._owns_client = True
+
+    def _send(self, method: str, url: str, **kwargs) -> httpx2.Response:
+        """Send one request, and give up as soon as the unpacked body is too large."""
+        with self._client.stream(method, url, **kwargs) as response:
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                body += chunk
+                if len(body) > MAX_RESPONSE_BYTES:
+                    raise TVSportsDBError(f"Response larger than {MAX_RESPONSE_BYTES} bytes: {url}")
+
+        headers = {
+            name: value
+            for name, value in response.headers.items()
+            if name.lower() not in ("content-encoding", "content-length", "transfer-encoding")
+        }
+        return httpx2.Response(response.status_code, headers=headers, content=bytes(body), request=response.request)
 
     def _request(
         self,
@@ -74,7 +93,7 @@ class TVSportsDBClient:
         etag: str | None = None,
         last_modified: str | None = None,
         **kwargs,
-    ) -> httpx.Response | None:
+    ) -> httpx2.Response | None:
         """Make an HTTP request with retry logic and conditional request support.
 
         Args:
@@ -82,7 +101,7 @@ class TVSportsDBClient:
             path: URL path
             etag: Optional ETag for conditional request (If-None-Match)
             last_modified: Optional Last-Modified for conditional request (If-Modified-Since)
-            **kwargs: Additional arguments passed to httpx
+            **kwargs: Additional arguments passed to httpx2
 
         Returns:
             Response object, or None if server returned 304 Not Modified
@@ -106,7 +125,7 @@ class TVSportsDBClient:
 
         for attempt in range(MAX_RETRIES):
             try:
-                response = self._client.request(method, url, **kwargs)
+                response = self._send(method, url, **kwargs)
 
                 # Handle 304 Not Modified - content hasn't changed
                 if response.status_code == 304:
@@ -124,7 +143,7 @@ class TVSportsDBClient:
                     continue
                 response.raise_for_status()
                 return response
-            except httpx.HTTPStatusError as exc:
+            except httpx2.HTTPStatusError as exc:
                 if exc.response.status_code == 404:
                     raise TVSportsDBNotFoundError(f"Resource not found: {path}") from exc
                 last_exception = exc
@@ -132,7 +151,7 @@ class TVSportsDBClient:
                     LOGGER.debug("Request failed (attempt %d/%d): %s", attempt + 1, MAX_RETRIES, exc)
                     time.sleep(backoff)
                     backoff = min(backoff * 2, 30.0)
-            except httpx.RequestError as exc:
+            except httpx2.RequestError as exc:
                 last_exception = exc
                 if attempt < MAX_RETRIES - 1:
                     LOGGER.debug("Request error (attempt %d/%d): %s", attempt + 1, MAX_RETRIES, exc)

@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Security
+- **`httpx` is replaced by `httpx2`**, its continuation by Pydantic, which NiceGUI already brought into the image. `httpx` has two known denial of service vulnerabilities (CVE-2026-142228 and CVE-2026-142229) and no fixed release. Playbook also stops reading a TVSportsDB response at 20 MB (the largest real one is under 1 MB) and no longer follows redirects from it, because `httpx2` alone does not prevent a small compressed response from filling the memory.
+- `pymdown-extensions` 14.0.1 for the documentation build, for three known denial of service vulnerabilities. The built site is unchanged.
+
 ## [2.25.2] - 2026-12-28
 
 ### Fixed

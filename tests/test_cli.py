@@ -278,7 +278,7 @@ def restore_logging():
     root = logging.getLogger()
     saved_handlers = root.handlers[:]
     saved_level = root.level
-    clamped = ("httpx", "httpcore", "urllib3", "watchdog")
+    clamped = ("httpx2", "httpcore2", "urllib3", "watchdog")
     saved_levels = {name: logging.getLogger(name).level for name in clamped}
     yield
     for handler in root.handlers[:]:

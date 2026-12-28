@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import gzip
 from unittest.mock import MagicMock, patch
 
-import httpx
+import httpx2
 import pytest
 
 from playbook.tvsportsdb.client import (
+    MAX_RESPONSE_BYTES,
     TVSportsDBClient,
     TVSportsDBError,
     TVSportsDBNotFoundError,
@@ -16,10 +18,12 @@ from playbook.tvsportsdb.client import (
 
 @pytest.fixture
 def mock_httpx_client():
-    """Create a mock httpx client."""
-    with patch("playbook.tvsportsdb.client.httpx.Client") as mock_class:
-        mock_instance = MagicMock()
-        mock_class.return_value = mock_instance
+    """Create a mock httpx2 client."""
+    mock_instance = MagicMock()
+    with (
+        patch("playbook.tvsportsdb.client.httpx2.Client", return_value=mock_instance),
+        patch.object(TVSportsDBClient, "_send", mock_instance.request),
+    ):
         yield mock_instance
 
 
@@ -300,7 +304,7 @@ class TestTVSportsDBClient:
         """Test that client uses the hardcoded API URL."""
         from playbook.tvsportsdb.client import API_BASE_URL
 
-        with patch("playbook.tvsportsdb.client.httpx.Client"):
+        with patch("playbook.tvsportsdb.client.httpx2.Client"):
             client = TVSportsDBClient(
                 cache_dir=tmp_path,
                 ttl_hours=12,
@@ -350,8 +354,8 @@ class TestRetryLogic:
         )
         success_mock.headers = {}
         mock_httpx_client.request.side_effect = [
-            httpx.RequestError("Connection failed"),
-            httpx.RequestError("Connection failed"),
+            httpx2.RequestError("Connection failed"),
+            httpx2.RequestError("Connection failed"),
             success_mock,
         ]
 
@@ -364,7 +368,7 @@ class TestRetryLogic:
     @patch("playbook.tvsportsdb.client.time.sleep")
     def test_max_retries_exceeded(self, mock_sleep, client, mock_httpx_client) -> None:
         """Test error after max retries exceeded."""
-        mock_httpx_client.request.side_effect = httpx.RequestError("Connection failed")
+        mock_httpx_client.request.side_effect = httpx2.RequestError("Connection failed")
 
         with pytest.raises(TVSportsDBError) as exc_info:
             client.get_show("test")
@@ -383,3 +387,55 @@ class TestRetryLogic:
 
         # Should only be called once, not retried
         assert mock_httpx_client.request.call_count == 1
+
+
+class TestResponseLimits:
+    """The API is trusted for titles, not for how much memory it may use."""
+
+    @staticmethod
+    def _client(tmp_path, handler) -> TVSportsDBClient:
+        client = TVSportsDBClient(cache_dir=tmp_path)
+        client._client = httpx2.Client(transport=httpx2.MockTransport(handler), follow_redirects=False)
+        return client
+
+    def test_compressed_response_is_unpacked(self, tmp_path) -> None:
+        body = gzip.compress(b'{"title": "S\xc3\xa3o Paulo"}')
+        client = self._client(
+            tmp_path,
+            lambda request: httpx2.Response(200, headers={"Content-Encoding": "gzip", "ETag": '"abc"'}, content=body),
+        )
+
+        response = client._request("GET", "/shows/x")
+
+        assert response.json() == {"title": "S\u00e3o Paulo"}
+        assert response.headers["ETag"] == '"abc"'
+
+    def test_huge_response_is_refused_once(self, tmp_path) -> None:
+        bomb = gzip.compress(b" " * (MAX_RESPONSE_BYTES * 3))
+        requests = []
+
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            requests.append(request)
+            return httpx2.Response(200, headers={"Content-Encoding": "gzip"}, content=bomb)
+
+        with pytest.raises(TVSportsDBError, match="larger than"):
+            self._client(tmp_path, handler)._request("GET", "/shows/x")
+
+        assert len(requests) == 1
+
+    @patch("playbook.tvsportsdb.client.time.sleep")
+    def test_redirect_is_not_followed(self, _sleep, tmp_path) -> None:
+        hosts = []
+
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            hosts.append(request.url.host)
+            return httpx2.Response(302, headers={"Location": "https://evil.example/"})
+
+        with pytest.raises(TVSportsDBError):
+            self._client(tmp_path, handler)._request("GET", "/shows/x")
+
+        assert set(hosts) == {"api.tvsportsdb.com"}
+
+    def test_client_does_not_follow_redirects(self, tmp_path) -> None:
+        with TVSportsDBClient(cache_dir=tmp_path) as client:
+            assert client._client.follow_redirects is False
