@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
+
 from playbook.matcher import (
     _build_team_alias_lookup,
     _extract_teams_from_text,
     _score_structured_match,
 )
 from playbook.models import Episode, Season, Show
-from playbook.parsers.structured_filename import StructuredName, _parse_date_candidates
+from playbook.parsers.structured_filename import StructuredName, _parse_date_candidates, parse_structured_filename
 from playbook.team_aliases import get_team_alias_map
 
 
@@ -621,3 +623,17 @@ class TestNonAsciiTeamNames:
     def test_extract_teams_handles_non_ascii(self) -> None:
         teams = _extract_teams_from_text("Bayern München vs Beşiktaş", {})
         assert teams == ["Bayern München", "Beşiktaş"]
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("NFL.2025.12.Miami.Dolphins.vs.New.England.Patriots.1080p.mkv", None),
+        ("EPL.2026.08.Arsenal.vs.Liverpool.1080p.mkv", None),
+        ("EPL 2025 Fulham vs City 02 12 1080p60.mkv", dt.date(2025, 12, 2)),
+        ("CL - Arsenal vs Inter Milan - 24.11.2026 1080p.mkv", dt.date(2026, 11, 24)),
+        ("NBA.2026.01.15.Celtics.vs.Heat.1080p.mkv", dt.date(2026, 1, 15)),
+    ],
+)
+def test_digits_of_another_number_are_not_a_date(name, expected) -> None:
+    assert parse_structured_filename(name).date == expected
