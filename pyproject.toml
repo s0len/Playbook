@@ -30,7 +30,7 @@ dependencies = [
     "python-dateutil==4.0.0",
     "rich==15.0.0",
     "tenacity==9.2.1",
-    "rapidfuzz==3.14.6",
+    "rapidfuzz==4.0.1",
     "watchdog==7.1.0",
     "kubernetes==37.0.3",
     "httpx2==2.18.2",
