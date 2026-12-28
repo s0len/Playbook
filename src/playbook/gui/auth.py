@@ -24,6 +24,7 @@ import os
 import re
 import secrets
 from dataclasses import dataclass
+from urllib.parse import quote
 
 from nicegui import app, ui
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -97,7 +98,7 @@ def is_public_path(path: str) -> bool:
 
 def safe_return_path(path: str) -> str:
     """Return ``path`` if it is a page on this site, otherwise the start page."""
-    return path if _OWN_PAGE.fullmatch(path) else "/"
+    return path if len(path) <= 500 and _OWN_PAGE.fullmatch(path) else "/"
 
 
 def verify_credentials(auth: GuiAuthConfig, username: str, password: str) -> bool:
@@ -120,16 +121,15 @@ class AuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         if path.startswith("/api/"):
             return JSONResponse({"detail": "authentication required"}, status_code=401)
-        # Remember where the user was headed so login can send them back.
-        app.storage.user["referrer_path"] = path
-        return RedirectResponse(LOGIN_PATH)
+        # The URL carries the way back: storage would save a file for every anonymous visitor.
+        return RedirectResponse(f"{LOGIN_PATH}?return_to={quote(safe_return_path(path))}")
 
 
 def register_login_page() -> None:
     """Register the ``/login`` page. Safe to call when auth is disabled."""
 
     @ui.page(LOGIN_PATH)
-    def login_page() -> RedirectResponse | None:
+    def login_page(return_to: str = "/") -> RedirectResponse | None:
         auth = current_auth()
         # No auth configured, or already logged in: nothing to do here.
         if not auth.enabled or app.storage.user.get("authenticated", False):
@@ -142,7 +142,7 @@ def register_login_page() -> None:
         def attempt_login() -> None:
             if verify_credentials(auth, username.value or "", password.value or ""):
                 app.storage.user.update({"username": username.value, "authenticated": True})
-                ui.navigate.to(safe_return_path(app.storage.user.get("referrer_path", "/")))
+                ui.navigate.to(safe_return_path(return_to))
             else:
                 ui.notify("Invalid username or password", color="negative")
 
