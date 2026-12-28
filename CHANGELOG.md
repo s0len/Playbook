@@ -20,7 +20,7 @@
 
 ### Known issues
 - `httpx` 0.28.1 has two known denial of service vulnerabilities (CVE-2026-142228, high, and CVE-2026-142229, medium) and no fixed release. Playbook uses it only for `api.tvsportsdb.com`, so the attacker would have to control that service.
-- `docutils` and `anyio` each have advisories without a fixed release, and so do some JavaScript libraries bundled with NiceGUI. None of them can be reached through Playbook.
+- `docutils`, `anyio` and `markdown2` (CVE-2026-118694) each have advisories without a fixed release, and so do some JavaScript libraries bundled with NiceGUI. None of them can be reached through Playbook.
 - `pymdown-extensions` 13.1, used only to build the documentation, has three known denial of service vulnerabilities. The fix is in 14.0, a new major version.
 - The Debian 13 base image has 53 findings rated high in Trivy, none with a fixed package. None was found to be reachable through Playbook.
 
