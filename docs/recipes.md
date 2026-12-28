@@ -31,7 +31,7 @@ These walkthroughs illustrate how to adapt Playbook to new sports, tune regexes,
 
 ## Sample ISU Figure Skating Workflow
 
-The `isu_figure_skating` pattern set handles all ISU competitions (Grand Prix, Europeans, Four Continents, Worlds) with `show_slug: "isu-figure-skating-2025-2026"`. Example releases:
+The `isu_figure_skating` pattern set handles all ISU competitions (Grand Prix, Europeans, Four Continents, Worlds) and finds each season's show (`isu-figure-skating-2025-2026` and later) by itself. Example releases:
 
 - `Figure Skating Grand Prix France 2025 Pairs Short Program 17 10 720pEN50fps ES`
 - `ISU Figure Skating Grand Prix China 2025 Ice Dancing Rhythm Dance 18 10`

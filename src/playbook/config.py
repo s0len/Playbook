@@ -350,6 +350,14 @@ class KometaTriggerSettings:
     docker_exec_command: list[str] | None = None
 
 
+@dataclass(frozen=True)
+class SeasonDiscovery:
+    """How a sport's season shows are named on TVSportsDB."""
+
+    show_slug: str  # Contains {year} and optionally {previous_year} or {next_year}
+    pin_year: bool = False  # True when the year in a file name is always {year}
+
+
 @dataclass
 class SportConfig:
     id: str
@@ -372,6 +380,9 @@ class SportConfig:
     season_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)  # Moved from MetadataConfig
     quality_profile: QualityProfile | None = None  # Per-sport quality profile override
     variant_year: int | None = None  # Year from variant expansion (for year-based filtering)
+    base_id: str = ""  # Id of the sport entry this variant was expanded from
+    season_discovery: SeasonDiscovery | None = None
+    discovered: bool = False  # True if the season was found on TVSportsDB instead of in the config
 
     def resolve_show_slug(self, year: int | None = None) -> str | None:
         """Resolve the show slug, optionally substituting the year into the template.
@@ -582,7 +593,17 @@ def _build_sport_config(
         season_overrides=season_overrides,
         quality_profile=quality_profile,
         variant_year=variant_year,
+        base_id=str(data.get("base_id") or data["id"]),
+        season_discovery=_build_season_discovery(data.get("season_discovery"), data["id"]),
     )
+
+
+def _build_season_discovery(data: Any, sport_id: str) -> SeasonDiscovery | None:
+    if not data:
+        return None
+    if not isinstance(data, dict) or "{year}" not in str(data.get("show_slug", "")):
+        raise ValueError(f"Sport '{sport_id}': season_discovery.show_slug must contain {{year}}")
+    return SeasonDiscovery(show_slug=str(data["show_slug"]), pin_year=bool(data.get("pin_year", False)))
 
 
 def _deep_update(target: dict[str, Any], updates: dict[str, Any]) -> dict[str, Any]:
@@ -653,6 +674,8 @@ def _expand_sport_variants(sport_data: dict[str, Any]) -> list[dict[str, Any]]:
         # Store variant_year for year-based filtering during matching
         if variant_year is not None:
             combined["variant_year"] = int(variant_year)
+
+        combined["base_id"] = base_id
 
         combined.pop("year", None)
         combined.pop("id_suffix", None)

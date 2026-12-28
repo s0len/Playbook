@@ -494,6 +494,7 @@ Key fields:
 - `allow_unmatched`: downgrade pattern failures to informational logs (no warnings).
 - `link_mode`: override global link behavior for a specific sport.
 - `quality_profile`: per-sport quality scoring override.
+- `season_discovery`: how the sport's season shows are named on TVSportsDB, so that new seasons are used without a config change.
 - `team_alias_map`: TVSportsDB team alias map for team-based sports (e.g. NHL, Premier League).
 - `season_overrides`: force season numbers for exhibitions/pre-season events.
 

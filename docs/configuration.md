@@ -278,6 +278,35 @@ Reuse a base sport definition across seasons or release groups:
 
 Each variant inherits fields from the parent, tweaks whatever is listed inside the variant block, and gets an auto-generated `id`/`name` when not explicitly set. Use variants when only the `show_slug` or alias table changes year-to-year.
 
+### New Seasons
+
+A sport whose seasons are separate shows on TVSportsDB does not need a new variant every year. `season_discovery` tells Playbook how those shows are named, and it uses a new one as soon as it appears:
+
+```yaml
+- id: ufc
+  name: UFC
+  pattern_sets:
+    - ufc
+  season_discovery:
+    show_slug: "ufc-{year}"
+  variants:
+    - year: 2026
+      show_slug: "ufc-2026"
+```
+
+| Key | Meaning |
+|-----|---------|
+| `show_slug` | The name of a season's show. `{year}` is required and becomes the suffix of the sport id (`ufc_2027`). `{previous_year}` and `{next_year}` cover shows that span two years, such as `nhl-{year}-{next_year}`. |
+| `pin_year` | Set to `true` if the year in a file name is always `{year}`. The default is `false`. |
+
+Playbook reads the list of shows once per `tvsportsdb.ttl_hours`, however many sports use it. A new season inherits everything from the last variant in the list. The built-in entries for Formula E, UFC, NFL, NBA, NHL, Premier League, Champions League and ISU Figure Skating have `season_discovery`. An entry of your own with the same `id` replaces the built-in one, and then finds new seasons only if you add the key.
+
+**Which season gets a file.** The date in the name must fit the date of the event on TVSportsDB, give or take a few days. With only a year in the name, the event must have been held that year. With a year and a round, both must fit. Playbook leaves the file unmatched, with the reason in the log, when:
+
+- it fits two seasons equally well
+- it has no full date, and another season of the sport could not be loaded
+- the same two teams meet twice that day, and the name does not say who is at home (`A at B` or `A @ B` does, `A vs B` does not)
+
 ## Validation Workflow
 
 1. Run `python -m playbook.cli validate-config --config /config/playbook.yaml --diff-sample` to catch schema errors early.

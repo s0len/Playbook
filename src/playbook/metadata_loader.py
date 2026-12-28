@@ -27,7 +27,7 @@ from .metadata import (
     compute_show_fingerprint,
 )
 from .tvsportsdb import TVSportsDBAdapter, TVSportsDBClient
-from .tvsportsdb.client import TVSportsDBError, TVSportsDBNotFoundError
+from .tvsportsdb.client import TVSportsDBError, TVSportsDBNotFoundError, TVSportsDBUnreachableError
 
 if TYPE_CHECKING:
     from .config import Settings, SportConfig
@@ -96,6 +96,20 @@ class DynamicMetadataLoader:
             )
         return self._client
 
+    def client_for(self, settings: Settings) -> TVSportsDBClient:
+        """Return the shared client, replaced if the settings it was made with have changed."""
+        if (settings.tvsportsdb, settings.cache_dir) != (self._settings.tvsportsdb, self._cache_dir):
+            self.close()
+            self._settings = settings
+            self._cache_dir = settings.cache_dir
+        return self._get_client()
+
+    def saved_show_slugs(self) -> list[str]:
+        """Return the show list saved by an earlier run, without creating any files."""
+        if self._client is None and not (self._cache_dir / "tvsportsdb" / "metadata.db").exists():
+            return []
+        return self._get_client().saved_show_slugs()
+
     def load_show(
         self,
         show_slug: str,
@@ -160,7 +174,8 @@ class DynamicMetadataLoader:
             return None
 
         except TVSportsDBError as exc:
-            LOGGER.warning("Failed to fetch show from TVSportsDB: %s - %s", show_slug, exc)
+            level = logging.DEBUG if isinstance(exc, TVSportsDBUnreachableError) else logging.WARNING
+            LOGGER.log(level, "Failed to fetch show from TVSportsDB: %s - %s", show_slug, exc)
             with self._lock:
                 self._failed_slugs.add(show_slug)
             self._stats.record_failure()
@@ -316,11 +331,13 @@ def _load_show_from_api(
 
         return show
     except TVSportsDBNotFoundError:
-        LOGGER.warning("Show not found in TVSportsDB: %s", sport.show_slug)
+        level = logging.WARNING if client.first_miss(sport.show_slug) else logging.DEBUG
+        LOGGER.log(level, "Show not found in TVSportsDB: %s", sport.show_slug)
         stats.record_failure()
         return None
     except TVSportsDBError as exc:
-        LOGGER.error("Failed to fetch show from TVSportsDB: %s - %s", sport.show_slug, exc)
+        level = logging.DEBUG if isinstance(exc, TVSportsDBUnreachableError) else logging.ERROR
+        LOGGER.log(level, "Failed to fetch show from TVSportsDB: %s - %s", sport.show_slug, exc)
         stats.record_failure()
         return None
 
@@ -348,6 +365,7 @@ def load_sports(
     settings: Settings,
     metadata_fingerprints: MetadataFingerprintStore | None,
     cache_dir: Path | None = None,
+    client: TVSportsDBClient | None = None,
 ) -> MetadataLoadResult:
     """Load sports metadata in parallel with fingerprint tracking.
 
@@ -361,6 +379,7 @@ def load_sports(
         settings: Application settings (includes TVSportsDB config)
         metadata_fingerprints: Store for tracking metadata fingerprints
         cache_dir: Optional cache directory override (defaults to settings.cache_dir)
+        client: Optional API client to use, which stays open
 
     Returns:
         MetadataLoadResult containing:
@@ -405,11 +424,13 @@ def load_sports(
 
     # Load metadata for static sports in parallel
     if static_sports:
-        client = TVSportsDBClient(
-            cache_dir=effective_cache_dir,
-            ttl_hours=settings.tvsportsdb.ttl_hours,
-            timeout=settings.tvsportsdb.timeout,
-        )
+        own_client = client is None
+        if client is None:
+            client = TVSportsDBClient(
+                cache_dir=effective_cache_dir,
+                ttl_hours=settings.tvsportsdb.ttl_hours,
+                timeout=settings.tvsportsdb.timeout,
+            )
         adapter = TVSportsDBAdapter()
         max_workers = min(8, max(1, len(static_sports)))
 
@@ -450,7 +471,8 @@ def load_sports(
                     if show is not None:
                         shows[sport.id] = show
         finally:
-            client.close()
+            if own_client:
+                client.close()
 
     # Build runtimes for static sports and track fingerprint changes
     for sport in static_sports:

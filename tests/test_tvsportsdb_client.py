@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import logging
 from unittest.mock import MagicMock, patch
 
 import httpx2
@@ -10,9 +11,11 @@ import pytest
 
 from playbook.tvsportsdb.client import (
     MAX_RESPONSE_BYTES,
+    OUTAGE_PAUSE_SECONDS,
     TVSportsDBClient,
     TVSportsDBError,
     TVSportsDBNotFoundError,
+    TVSportsDBUnreachableError,
 )
 
 
@@ -439,3 +442,118 @@ class TestResponseLimits:
     def test_client_does_not_follow_redirects(self, tmp_path) -> None:
         with TVSportsDBClient(cache_dir=tmp_path) as client:
             assert client._client.follow_redirects is False
+
+
+class Api:
+    """A stand-in for the API that can go down, and that counts requests."""
+
+    def __init__(self, tmp_path, monkeypatch, shows: int = 3, ttl_hours: int = 12) -> None:
+        self.shows = [f"show-{number}" for number in range(shows)]
+        self.status = 200
+        self.requests: list[str] = []
+        self.now = 1000.0
+        monkeypatch.setattr("playbook.tvsportsdb.client.time.sleep", lambda _: None)
+        monkeypatch.setattr("playbook.tvsportsdb.client.time.monotonic", lambda: self.now)
+        self.client = TVSportsDBClient(cache_dir=tmp_path, ttl_hours=ttl_hours)
+        self.client._client = httpx2.Client(transport=httpx2.MockTransport(self._answer))
+
+    def _answer(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request.url.raw_path.decode())
+        if self.status is None:
+            raise httpx2.ConnectError("refused", request=request)
+        if self.status != 200:
+            return httpx2.Response(self.status)
+        path = request.url.path.removeprefix("/api/v1")
+        if path == "/shows":
+            skip, limit = int(request.url.params["skip"]), int(request.url.params["limit"])
+            page = [self._show(slug) for slug in self.shows[skip : skip + limit]]
+            return httpx2.Response(200, json={"items": page, "total": len(self.shows), "skip": skip, "limit": limit})
+        slug = path.split("/")[2]
+        if slug not in self.shows:
+            return httpx2.Response(404)
+        season = {"id": 1, "show_id": 1, "number": 1, "title": "One", "sort_title": "One", "episode_count": 1}
+        if "/seasons/" in path:
+            return httpx2.Response(
+                200, json={**season, "episodes": [{"id": 1, "season_id": 1, "number": 1, "title": "Race"}]}
+            )
+        return httpx2.Response(200, json={**self._show(slug), "seasons": [season]})
+
+    @staticmethod
+    def _show(slug: str) -> dict:
+        return {"id": 1, "slug": slug, "title": slug, "sort_title": slug, "seasons": []}
+
+
+@pytest.mark.parametrize("shows", [1, 100, 101, 250])
+def test_show_list_reads_every_page_once(tmp_path, monkeypatch, shows) -> None:
+    api = Api(tmp_path, monkeypatch, shows=shows)
+
+    assert api.client.list_show_slugs() == api.shows
+    assert len(api.requests) == -(-shows // 100)
+
+    assert api.client.list_show_slugs() == api.shows
+    assert api.client.saved_show_slugs() == api.shows
+    assert len(api.requests) == -(-shows // 100)
+
+
+@pytest.mark.parametrize("status", [None, 502, 503, 522, 500])
+def test_saved_answers_are_used_when_the_api_fails(tmp_path, monkeypatch, status) -> None:
+    api = Api(tmp_path, monkeypatch, ttl_hours=0)
+    slugs, show = api.client.list_show_slugs(), api.client.get_show("show-1")
+
+    api.status = status
+
+    assert api.client.list_show_slugs() == slugs
+    assert api.client.get_show("show-1") == show
+    assert show.seasons[0].episodes[0].title == "Race"
+
+
+def test_empty_show_list_does_not_replace_the_saved_one(tmp_path, monkeypatch) -> None:
+    api = Api(tmp_path, monkeypatch, ttl_hours=0)
+    slugs = api.client.list_show_slugs()
+
+    api.shows = []
+
+    assert api.client.list_show_slugs() == slugs
+
+
+def test_outage_is_reported_once_and_not_hammered(tmp_path, monkeypatch, caplog) -> None:
+    api = Api(tmp_path, monkeypatch)
+    api.status = None
+
+    with caplog.at_level(logging.INFO):
+        for hour in range(3):
+            api.now += 3600 if hour else 0
+            assert api.client.list_show_slugs() == []
+            for slug in api.shows:
+                with pytest.raises(TVSportsDBUnreachableError):
+                    api.client.get_show(slug)
+        assert len(api.requests) == 9
+
+        api.now += OUTAGE_PAUSE_SECONDS + 1
+        api.status = 200
+        assert api.client.list_show_slugs() == api.shows
+
+    assert [record.levelname for record in caplog.records if "be reached" in record.getMessage()] == ["WARNING", "INFO"]
+
+
+def test_missing_show_is_not_an_outage(tmp_path, monkeypatch) -> None:
+    api = Api(tmp_path, monkeypatch)
+
+    with pytest.raises(TVSportsDBNotFoundError):
+        api.client.get_show("show-99")
+
+    assert api.client.get_show("show-1").slug == "show-1"
+    assert [api.client.first_miss("show-99") for _ in range(2)] == [True, False]
+
+
+def test_show_with_an_unreachable_season_is_not_half_loaded(tmp_path, monkeypatch) -> None:
+    api = Api(tmp_path, monkeypatch)
+    answer = api._answer
+
+    def seasons_down(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(503) if "/seasons/" in request.url.path else answer(request)
+
+    api.client._client = httpx2.Client(transport=httpx2.MockTransport(seasons_down))
+
+    with pytest.raises(TVSportsDBUnreachableError):
+        api.client.get_show("show-1")

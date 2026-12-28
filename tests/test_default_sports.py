@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from playbook.config import _expand_sport_variants
 from playbook.pattern_templates import load_default_sports
+from playbook.season_discovery import season_year
 
 
 def _variants() -> dict[str, dict]:
@@ -31,6 +32,8 @@ DATE_RESOLVED_SHOWS = {
     "nfl_2026": "nfl-2026",
     "nba_2025": "nba-2025-2026",
     "nba_2026": "nba-2026-2027",
+    "nhl_2025": "nhl-2025-2026",
+    "isu_figure_skating_2025": "isu-figure-skating-2025-2026",
 }
 
 
@@ -53,14 +56,24 @@ def test_date_resolved_sports_do_not_pin_a_variant_year() -> None:
     )
 
 
-def test_nhl_is_still_held_back_from_the_2026_27_show() -> None:
-    """nhl-2026-2027 season 0 duplicates the entire regular season upstream.
-
-    Offering it as a candidate makes ~411 fixtures ambiguous. Flip this test together
-    with pattern_templates.yaml once the duplicate season is gone.
-    """
-    variants = _variants()
-    assert variants["nhl_2026"]["show_slug"] == "nhl-2025-2026"
+def test_every_season_sport_can_find_its_next_season() -> None:
+    discovery = {
+        sport["id"]: sport["season_discovery"] for sport in load_default_sports() if "season_discovery" in sport
+    }
+    assert set(discovery) == {
+        "formula_e",
+        "isu_figure_skating",
+        "nba",
+        "nfl",
+        "nhl",
+        "premier_league",
+        "uefa_champions_league",
+        "ufc",
+    }
+    for sport_id, variant in _variants().items():
+        if variant.get("base_id") in discovery:
+            year = season_year(discovery[variant["base_id"]]["show_slug"], variant["show_slug"])
+            assert sport_id == f"{variant['base_id']}_{year}", "a found season would get another id than a listed one"
 
 
 def test_variant_ids_are_stable() -> None:

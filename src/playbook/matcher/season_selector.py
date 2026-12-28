@@ -14,7 +14,7 @@ from datetime import date as dt_date
 from ..config import SeasonSelector
 from ..models import Season, Show
 from ..utils import normalize_token
-from .date_utils import parse_date_string
+from .date_utils import parse_date_from_groups, parse_date_string
 
 _ALPHA_NUMERIC_PREFIX = re.compile(r"^([a-z]+\d+)")
 _WORD_SPLIT = re.compile(r"[^a-zA-Z0-9\u00C0-\u024F]+")
@@ -328,9 +328,7 @@ def select_season(show: Show, selector: SeasonSelector, match_groups: dict[str, 
 
     if mode == "date":
         raw_value = resolve_selector_value(selector, match_groups, "date")
-        if not raw_value:
-            return None
-        parsed = parse_date_string(raw_value)
+        parsed = parse_date_string(raw_value) if raw_value else parse_date_from_groups(match_groups)
         if not parsed:
             return None
         for season in show.seasons:

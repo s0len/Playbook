@@ -9,6 +9,8 @@ Run into snags? Start with the quick triage grid below, then follow the deeper d
 | CLI finishes instantly, nothing processed | `source_dir` not mounted/readable or `source_globs` too strict | Run `python -m playbook.cli --config ... --dry-run --verbose` and inspect `playbook.log` for "skipped" entries |
 | Metadata looks stale / missing events | Cached API responses past TTL or wrong `show_slug` | Delete `CACHE_DIR/tvsportsdb/*` or lower `tvsportsdb.ttl_hours`, then rerun with `--dry-run` |
 | Show not found in TVSportsDB | Invalid `show_slug` or show doesn't exist yet | Verify the slug exists in TVSportsDB; check API connectivity |
+| "TVSportsDB cannot be reached" in the log | The API is down or blocked | Nothing. Playbook goes on with saved data, tries again every five minutes at most, and logs when the API is back. Files and records stay as they are |
+| "Fits both ..." or "May belong to ..." | The name does not tell which season it is from | See [New Seasons](configuration.md#new-seasons). Match the file by hand, or wait if a season could not be loaded |
 | Hardlinks fail / files missing | Cross-filesystem moves or SMB/NFS target | Set `link_mode: copy` (global or per sport) and ensure destination mount permissions |
 | Kometa/Autoscan never triggers | `settings.kometa_trigger.enabled` false or Autoscan rewrites wrong | Run `python -m playbook.cli kometa-trigger ...` to test; review notification targets for correct rewrites |
 | Watcher never fires | `watchdog` missing or paths misconfigured | Check container logs for "watchdog unavailable", confirm `file_watcher.paths` exist, or fall back to batch mode |

@@ -251,6 +251,16 @@ class TVSportsDBCache:
             last_modified=last_modified,
         )
 
+    # --- Show list methods ---
+
+    def get_show_list_entry(self) -> CacheEntry | None:
+        """Get the saved list of show slugs, also when it has expired."""
+        return self._store.get(self._make_key("lists", "shows"), include_expired=True)
+
+    def save_show_list(self, slugs: list[str]) -> None:
+        """Save the list of show slugs."""
+        self._store.set(self._make_key("lists", "shows"), slugs)
+
     # --- Invalidation methods ---
 
     def invalidate_show(self, slug: str) -> None:

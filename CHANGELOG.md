@@ -1,5 +1,19 @@
 ## [Unreleased]
 
+### Added
+- **New seasons are found on TVSportsDB.** Playbook reads which shows exist and uses a new season of Formula E, UFC, NFL, NBA, NHL, Premier League, Champions League and ISU Figure Skating as soon as it is there, without a new release or a config change. Formula E 2026-27, UFC 2027 and NHL 2026-27 are the first three. This costs one request per `tvsportsdb.ttl_hours`. Sports in your own config keep their meaning, and can use the same mechanism with the new key `season_discovery`.
+
+### Changed
+- **A file goes to the season it belongs to, or stays unmatched.** The date, the year, the round and the teams in the name must now fit the event on TVSportsDB. When two seasons fit equally well, or the other season could not be loaded, the file is left alone and the log says why. Playbook used to take the first season that matched.
+- **An outage at TVSportsDB is quiet.** Playbook goes on with saved data and logs one warning when the outage starts and one line when it ends, instead of errors for every show in every run. A show that does not exist is reported once instead of every hour.
+- NBA, NFL, Premier League, Champions League and figure skating no longer depend on tables with the dates of 2025-26. The dates come from TVSportsDB.
+
+### Fixed
+- `EPL.2026.01.A.vs.B`, `EPL 2026 A vs B 22 08` and `NFL ... Week NN` for the season 2026-27 were filed in 2025-26 or not at all.
+- Figure skating: Grand Prix events in Finland never matched, and Grand Prix names without a country were filed under the wrong event.
+- NHL teams that meet twice on one day were filed as either game. The home team now decides, when the name has it.
+- `UFC on ESPN 43` could be taken for the 43rd event of a season.
+
 ### Security
 - **`httpx` is replaced by `httpx2`**, its continuation by Pydantic, which NiceGUI already brought into the image. `httpx` has two known denial of service vulnerabilities (CVE-2026-142228 and CVE-2026-142229) and no fixed release. Playbook also stops reading a TVSportsDB response at 20 MB (the largest real one is under 1 MB) and no longer follows redirects from it, because `httpx2` alone does not prevent a small compressed response from filling the memory.
 - `pymdown-extensions` 14.0.1 for the documentation build, for three known denial of service vulnerabilities. The built site is unchanged.

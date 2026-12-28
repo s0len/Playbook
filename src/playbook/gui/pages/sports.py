@@ -208,7 +208,7 @@ def _toggle_sport_enabled_sync(sport_id: str, enabled: bool) -> bool:
             from playbook.config import load_config
 
             gui_state.config = load_config(config_path)
-            gui_state.processor.config = gui_state.config
+            gui_state.processor.replace_config(gui_state.config)
 
         return True
     except Exception as e:
@@ -293,7 +293,7 @@ def _bulk_toggle_sports_sync(sport_ids: list[str], enabled: bool) -> bool:
             from playbook.config import AppConfig
 
             gui_state.config = AppConfig.load(config_path)
-            gui_state.processor.config = gui_state.config
+            gui_state.processor.replace_config(gui_state.config)
 
         return True
     except Exception as e:
