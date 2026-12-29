@@ -18,6 +18,8 @@ from ...components.settings import (
 from ...state import gui_state
 
 if TYPE_CHECKING:
+    from playbook.config import SportConfig
+
     from ...settings_state.settings_state import SettingsFormState
 
 
@@ -82,6 +84,11 @@ def _get_base_sport_id(sport_id: str) -> str:
     return re.sub(r"_\d{4}$", "", sport_id)
 
 
+def _throttle_id(sport: SportConfig) -> str:
+    """Return the id that covers every season and tournament of a sport."""
+    return sport.base_id if sport.tournaments else _get_base_sport_id(sport.id)
+
+
 def _get_sport_ids() -> list[str]:
     """Get unique base sport IDs from the running config.
 
@@ -92,7 +99,7 @@ def _get_sport_ids() -> list[str]:
         seen: set[str] = set()
         result: list[str] = []
         for s in gui_state.config.sports:
-            base_id = _get_base_sport_id(s.id)
+            base_id = _throttle_id(s)
             if s.enabled and base_id not in seen:
                 seen.add(base_id)
                 result.append(base_id)
@@ -109,7 +116,9 @@ def _get_sport_name(sport_id: str) -> str:
 
     if gui_state.config and gui_state.config.sports:
         for s in gui_state.config.sports:
-            if _get_base_sport_id(s.id) == sport_id:
+            if _throttle_id(s) == sport_id:
+                if s.tournaments:
+                    return sport_id.replace("_", " ").title()
                 return re.sub(r"\s+\d{4}$", "", s.name)
     return sport_id
 

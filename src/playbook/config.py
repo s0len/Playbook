@@ -20,13 +20,14 @@ from .utils import load_yaml_file, validate_url
 
 @dataclass
 class SeasonSelector:
-    mode: str = "round"  # round | key | title | sequential | date
+    mode: str = "round"  # round | key | title | sequential | date | location
     group: str | None = None
     offset: int = 0
     mapping: dict[str, int] = field(default_factory=dict)
     aliases: dict[str, str] = field(default_factory=dict)
     value_template: str | None = None
     fallback_groups: list[str] = field(default_factory=list)  # Try these groups if primary group is None
+    places: dict[str, list[str]] = field(default_factory=dict)  # Place name -> words in the titles of its rounds
 
 
 @dataclass
@@ -358,6 +359,13 @@ class SeasonDiscovery:
     pin_year: bool = False  # True when the year in a file name is always {year}
 
 
+@dataclass(frozen=True)
+class TournamentShows:
+    """How the shows of a sport with one show per tournament are named on TVSportsDB."""
+
+    show_slug: str  # Contains {tournament}
+
+
 @dataclass
 class SportConfig:
     id: str
@@ -382,7 +390,8 @@ class SportConfig:
     variant_year: int | None = None  # Year from variant expansion (for year-based filtering)
     base_id: str = ""  # Id of the sport entry this variant was expanded from
     season_discovery: SeasonDiscovery | None = None
-    discovered: bool = False  # True if the season was found on TVSportsDB instead of in the config
+    tournaments: TournamentShows | None = None  # Set when every tournament is a show and every match an episode
+    discovered: bool = False  # True if the season or tournament was found on TVSportsDB instead of in the config
 
     def resolve_show_slug(self, year: int | None = None) -> str | None:
         """Resolve the show slug, optionally substituting the year into the template.
@@ -440,6 +449,7 @@ def _build_season_selector(data: dict[str, Any]) -> SeasonSelector:
         aliases={str(k): str(v) for k, v in data.get("aliases", {}).items()},
         value_template=str(data["value_template"]).strip() if data.get("value_template") else None,
         fallback_groups=list(data.get("fallback_groups", [])),
+        places={str(place): [str(word) for word in words] for place, words in data.get("places", {}).items()},
     )
     return selector
 
@@ -596,6 +606,7 @@ def _build_sport_config(
         variant_year=variant_year,
         base_id=str(data.get("base_id") or data["id"]),
         season_discovery=_build_season_discovery(data),
+        tournaments=_build_tournaments(data),
     )
 
 
@@ -608,6 +619,17 @@ def _build_season_discovery(sport: dict[str, Any]) -> SeasonDiscovery | None:
     if sport.get("show_slug_template"):
         raise ValueError(f"Sport '{sport['id']}': use either season_discovery or show_slug_template")
     return SeasonDiscovery(show_slug=str(data["show_slug"]), pin_year=bool(data.get("pin_year", False)))
+
+
+def _build_tournaments(sport: dict[str, Any]) -> TournamentShows | None:
+    data = sport.get("tournaments")
+    if not data:
+        return None
+    if not isinstance(data, dict) or "{tournament}" not in str(data.get("show_slug", "")):
+        raise ValueError(f"Sport '{sport['id']}': tournaments.show_slug must contain {{tournament}}")
+    if sport.get("show_slug_template") or sport.get("season_discovery"):
+        raise ValueError(f"Sport '{sport['id']}': use only one of tournaments, season_discovery and show_slug_template")
+    return TournamentShows(show_slug=str(data["show_slug"]))
 
 
 def _deep_update(target: dict[str, Any], updates: dict[str, Any]) -> dict[str, Any]:

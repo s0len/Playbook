@@ -163,7 +163,7 @@ CONFIG_SCHEMA: dict[str, Any] = {
             "properties": {
                 "mode": {
                     "type": "string",
-                    "enum": ["round", "key", "title", "sequential", "date"],
+                    "enum": ["round", "key", "title", "sequential", "date", "location"],
                 },
                 "group": {"type": ["string", "null"]},
                 "offset": {"type": "integer"},
@@ -172,6 +172,10 @@ CONFIG_SCHEMA: dict[str, Any] = {
                     "additionalProperties": {"type": "integer"},
                 },
                 "value_template": {"type": ["string", "null"]},
+                "places": {
+                    "type": "object",
+                    "additionalProperties": {"type": "array", "items": {"type": "string"}},
+                },
             },
             "additionalProperties": True,
         },
@@ -251,6 +255,12 @@ CONFIG_SCHEMA: dict[str, Any] = {
                         "show_slug": {"type": "string", "pattern": r"\{year\}"},
                         "pin_year": {"type": "boolean"},
                     },
+                    "required": ["show_slug"],
+                    "additionalProperties": False,
+                },
+                "tournaments": {
+                    "type": "object",
+                    "properties": {"show_slug": {"type": "string", "pattern": r"\{tournament\}"}},
                     "required": ["show_slug"],
                     "additionalProperties": False,
                 },

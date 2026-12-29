@@ -1249,6 +1249,108 @@ pattern_sets:
         filename_template: "{show_title} - S{season_number:02d}E{episode_number:02d} - {episode_title}.{extension}"
 
   # ------------------------------------------------------------------
+  # World Sportbike releases
+  # ------------------------------------------------------------------
+  # No real release name is known yet. These names are modelled on MWR's World Superbike
+  # and World Supersport releases. The class skips some Superbike weekends, so Round02 can
+  # be its second round or its first. The place decides which round it is.
+  world_sportbike: &world_sportbike_patterns
+    default_source_globs:
+      - "WSPB[. _-]*"
+      - "wspb[. _-]*"
+      - "WSSPB[. _-]*"
+      - "wsspb[. _-]*"
+      - "SPB[. _-]*"
+      - "spb[. _-]*"
+      - "WorldSPB[. _-]*"
+      - "worldspb[. _-]*"
+      - "World[. _-][Ss]port[Bb]ike*"
+      - "world[. _-]sportbike*"
+      - "World[Ss]port[Bb]ike*"
+      - "worldsportbike*"
+      - "WSBK[. _-]*Sport[Bb]ike[. _-]*"
+      - "wsbk[. _-]*sportbike[. _-]*"
+    patterns:
+      - description: World Sportbike sessions
+        # Example: WSPB.2026.Round02.Portugal.Algarve.Race.One.WEB-DL.1080p.H264.English-MWR
+        # Example: World Sportbike 2027 Round03 Spain Valencia Superpole TNT WEB-DL 1080p H264 English-MWR
+        regex: >-
+          (?i)^(?!.*Highlights)(?:WSPB|WSSPB|SPB|WorldSPB|World[\s._-]?Sportbike(?:[\s._-]+Championship)?|WSBK[\s._-]+Sportbike|WSBK(?=.*Sportbike))[\s._-]+(?P<year>20\d{2})(?:[\s._-]+Round[\s._-]?(?P<round>\d{1,2}))?[\s._-]+(?P<location>[^\d]+?)(?:[\s._-]+(?:World[\s._-]?)?Sportbike)?[\s._-]+(?P<session>FP1?|Free[\s._-]?Practice(?:[\s._-]?(?:One|1))?|Practice|(?:Tissot[\s._-])?Super[\s._-]?pole|Warm[\s._-]?Up[\s._-]?(?:One|Two|1|2)|Race[\s._-]?(?:One|Two|1|2))(?=[\s._-]+(?:TNT|Sky|ESPN|DAZN|NBC|CBS|FOX|AMZN|STAN|PROPER|REPACK|WEB|WEB-?DL|WEBRip|HDTV|BluRay|\d{3,4}[pi]\d*|[hx]\.?26[45]|HEVC|AAC|DDP|English|Multi|Dual)(?:[\s._-]|$)|\.(?:mkv|mp4|ts|m4v|avi)$|$)
+        season_selector:
+          mode: location
+          group: location
+          places:
+            Portugal: [Portuguese, Estoril]
+            Portuguese: [Portuguese]
+            Algarve: [Portuguese]
+            Portimao: [Portuguese]
+            Estoril: [Estoril]
+            Netherlands: [Dutch]
+            The Netherlands: [Dutch]
+            Holland: [Dutch]
+            Dutch: [Dutch]
+            Assen: [Dutch]
+            Czech: [Czech]
+            Czechia: [Czech]
+            Czech Republic: [Czech]
+            Most: [Czech]
+            Spain: [Spanish, Aragon, Valencia, Catalunya]
+            Spanish: [Spanish]
+            Aragon: [Aragon]
+            MotorLand: [Aragon]
+            Jerez: [Spanish]
+            Valencia: [Valencia]
+            Valencian: [Valencia]
+            Italy: [Italian, Emilia-Romagna]
+            Italian: [Italian]
+            Emilia-Romagna: [Emilia-Romagna]
+            Misano: [Emilia-Romagna]
+            Cremona: [Italian]
+            France: [French]
+            French: [French]
+            Magny-Cours: [French]
+            UK: [UK]
+            United Kingdom: [UK]
+            Great Britain: [UK]
+            Britain: [UK]
+            England: [UK]
+            Donington: [UK]
+            Donington Park: [UK]
+            Hungary: [Hungarian]
+            Hungarian: [Hungarian]
+            Balaton: [Hungarian]
+            Balaton Park: [Hungarian]
+            Australia: [Australian]
+            Australian: [Australian]
+            Phillip Island: [Australian]
+            China: [Chinese]
+            Chinese: [Chinese]
+            Shanghai: [Chinese]
+        episode_selector:
+          group: session
+          allow_fallback_to_title: false
+        session_aliases:
+          Free Practice:
+            - Free Practice One
+            - Free Practice 1
+            - FP1
+            - FP
+            - Practice
+          Superpole:
+            - Superpole
+            - Tissot Superpole
+          Warm Up One:
+            - Warm Up 1
+          Warm Up Two:
+            - Warm Up 2
+          Race One:
+            - Race 1
+          Race Two:
+            - Race 2
+        season_dir_template: "{season_round:02d} {season_title}"
+        filename_template: "{show_title} - S{season_number:02d}E{episode_number:02d} - {episode_title}.{extension}"
+
+  # ------------------------------------------------------------------
   # World Supersport 300 releases
   # ------------------------------------------------------------------
   world_supersport_300: &world_supersport_300_patterns
@@ -1506,7 +1608,7 @@ pattern_sets:
         # Example: WSBK.2025.Round12.Spain.Jerez.Race.Two.WEB-DL.1080p.h264.English-MWR
         # Example: WSBK.2026.Round01.Australia.Race.One.TNT.WEB-DL.1080p.H264.DDP5.1.English-MWR
         regex: >-
-          (?i)^(?=.*-MWR(?:\.(?:mkv|mp4|ts))?$)WSBK\.(?P<year>\d{4})\.Round(?P<round>\d{2})\.(?P<location>[^.]+(?:\.[^.]+)*?)\.(?P<session>FP[1-4]|Free\.Practice(?:\.(?:One|Two|Three|Four|1|2|3|4))?|Practice(?:\.(?:One|Two|Three|Four|1|2|3|4))?|Superpole\.Race|Superpole|Race(?:\.One|\.Two)?|Warm\.?Up|Season\.Preview|Weekend\.Highlights|Highlights)(?=\.(?:TNT|Sky|ESPN|DAZN|NBC|CBS|FOX|PROPER|REPACK|WEB|HDTV|BluRay|Blu|WEB-DL|WEBRip|AMZN|STAN|1080p|720p|2160p|h264|h265|x264|x265|HEVC|AAC|DDP|Dual|Multi|English|-MWR)|$)
+          (?i)^(?=.*-MWR(?:\.(?:mkv|mp4|ts))?$)(?!.*Sportbike)WSBK\.(?P<year>\d{4})\.Round(?P<round>\d{2})\.(?P<location>[^.]+(?:\.[^.]+)*?)\.(?P<session>FP[1-4]|Free\.Practice(?:\.(?:One|Two|Three|Four|1|2|3|4))?|Practice(?:\.(?:One|Two|Three|Four|1|2|3|4))?|Superpole\.Race|Superpole|Race(?:\.One|\.Two)?|Warm\.?Up|Season\.Preview|Weekend\.Highlights|Highlights)(?=\.(?:TNT|Sky|ESPN|DAZN|NBC|CBS|FOX|PROPER|REPACK|WEB|HDTV|BluRay|Blu|WEB-DL|WEBRip|AMZN|STAN|1080p|720p|2160p|h264|h265|x264|x265|HEVC|AAC|DDP|Dual|Multi|English|-MWR)|$)
         season_selector:
           mode: round
           group: round
@@ -1594,7 +1696,7 @@ pattern_sets:
       - description: World Superbike MWR releases (space separated)
         # Example: WSBK 2025 Round12 Spain Jerez Superpole Race WEB-DL 1080p h264 English-MWR
         regex: >-
-          (?i)^(?=.*-MWR(?:\.(?:mkv|mp4|ts))?$)WSBK\s+(?P<year>\d{4})\s+Round(?P<round>\d{2})\s+(?P<location>.+?)\s+(?P<session>FP[1-4]|Free\s+Practice(?:\s+(?:One|Two|Three|Four|1|2|3|4))?|Practice(?:\s+(?:One|Two|Three|Four|1|2|3|4))?|Superpole\s+Race|Superpole|Race(?:\s+One|\s+Two)?|Warm\s*Up|Season\s+Preview|Weekend\s+Highlights|Highlights)(?=\s)
+          (?i)^(?=.*-MWR(?:\.(?:mkv|mp4|ts))?$)(?!.*Sportbike)WSBK\s+(?P<year>\d{4})\s+Round(?P<round>\d{2})\s+(?P<location>.+?)\s+(?P<session>FP[1-4]|Free\s+Practice(?:\s+(?:One|Two|Three|Four|1|2|3|4))?|Practice(?:\s+(?:One|Two|Three|Four|1|2|3|4))?|Superpole\s+Race|Superpole|Race(?:\s+One|\s+Two)?|Warm\s*Up|Season\s+Preview|Weekend\s+Highlights|Highlights)(?=\s)
         season_selector:
           mode: round
           group: round
@@ -4738,6 +4840,24 @@ pattern_sets:
         filename_template: "{show_title} - S{season_number:02d}E{episode_number:02d} - {episode_title}.{extension}"
 
   # ------------------------------------------------------------------
+  # Snooker releases
+  # ------------------------------------------------------------------
+  snooker: &snooker_patterns
+    default_source_globs:
+      - "*[Ss]nooker*"
+      - "*SNOOKER*"
+    patterns:
+      # The match is found by matcher/tournament.py. Examples:
+      #   Snooker-2026-12-03_Judd Trump@Joe O'Connor_UK Championship_R2_720p50.mkv
+      #   Snooker 17-12-2026-Zhao Xintong@Si Jiahui-Scottish_Open-R3-720p50.mkv
+      #   snooker.uk.championship.2026.quarter.final.judd.trump.vs.ronnie.osullivan.1080p.web.h264-epoworks.mkv
+      - description: One match of a snooker tournament
+        regex: "(?i)snooker"
+        season_dir_template: "{season_title}"
+        filename_template: "{show_title} - S{season_number:02d}E{episode_number:02d} - {episode_title}.{extension}"
+        priority: 10
+
+  # ------------------------------------------------------------------
   # WTA (Women's Tennis Association)
   # ------------------------------------------------------------------
   # WTA filenames have highly variable formats:
@@ -4977,6 +5097,12 @@ default_sports:
       - world_supersport_300
     show_slug_template: "world-supersport-300-{year}"
 
+  - id: world_sportbike
+    name: World Sportbike
+    pattern_sets:
+      - world_sportbike
+    show_slug_template: "world-sportbike-{year}"
+
   - id: isle_of_man_tt
     name: Isle of Man TT
     show_slug: "isle-of-man-tt"
@@ -5113,3 +5239,19 @@ default_sports:
     variants:
       - year: 2025
         show_slug: "wta-2025"
+
+  # ------------------------------------------------------------------
+  # Snooker
+  # ------------------------------------------------------------------
+  - id: snooker
+    name: Snooker
+    pattern_sets:
+      - snooker
+    # Every tournament is a show with one season per year. One is listed here, and
+    # Playbook finds the others in the show list on TVSportsDB.
+    tournaments:
+      show_slug: "snooker-{tournament}"
+    variants:
+      - id_suffix: world_championship
+        name: Snooker World Championship
+        show_slug: "snooker-world-championship"
