@@ -1,4 +1,4 @@
-## [Unreleased]
+## [2.27.0] - 2026-12-29
 
 ### Added
 - **Snooker.** Every tournament on TVSportsDB is matched, 24 today, and a new tournament or a new year is used as soon as it is there. A file is one match: the tournament, both players, the year and the round in the name must fit. A wrong date is ignored when the rest agrees. Files that hold a part of a match or something Playbook cannot explain stay unmatched. In the Shoot Out, where a file is a whole session, it goes to the episode for that session. A sport of your own can work the same way with the new key `tournaments`.
