@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import datetime as dt
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -140,6 +141,7 @@ def test_every_match_of_every_tournament_is_found(find, slug: str) -> None:
         name: found
         for season in show.seasons
         for episode in season.episodes
+        if " vs " in episode.title
         for name in _names(show, season, episode)
         if (found := find(name))
         != [f"{slug.removeprefix('snooker-')} S{season.display_number}E{episode.display_number:02d}"]
@@ -408,10 +410,110 @@ def test_german_is_a_tournament_and_not_a_language(sports: list[SportConfig]) ->
     assert find("Snooker 1080p German Masters 2026 QF John Higgins vs Zhao Xintong.mkv") is None
 
 
+@pytest.mark.parametrize(
+    ("name", "number"),
+    [
+        ("Snooker.Shoot.Out.2026.Round.1.Session.3.1080p.WEB.h264-GRP.mkv", 130),
+        ("Snooker Shoot-Out 2026 2nd Round Session 2 720p50 EN Eurosport.mkv", 133),
+        ("Snooker 2026 Shoot Out R4 720p50.mkv", 135),
+        ("Snooker.Shoot.Out.2026.Quarter.Finals.Semi.Finals.and.Final.1080p.WEB.h264-GRP.mkv", 136),
+        ("Snooker.Shoot.Out.2026.Final.SF.QF.1080p.WEB.h264-GRP.mkv", 136),
+        ("Snooker-2026-12-13-Shoot Out-Round 3_720p50.mkv", 134),
+        ("Snooker-2026-12-09_Aaron Hill@Mateusz Baranowski_Shoot Out_R1_720p50.mkv", 1),
+    ],
+)
+def test_a_whole_session_is_an_episode(find, name: str, number: int) -> None:
+    assert find(name) == [f"shoot-out S2026E{number:02d}"]
+
+
+def test_a_session_does_not_replace_the_title_in_notifications(sports: list[SportConfig]) -> None:
+    sport = next(sport for sport in sports if sport.show_slug == "snooker-shoot-out")
+    name = "Snooker-2026-12-10-Shoot Out-Round 1-Session 3_720p50.mkv"
+    result = match_file_to_episode(name, sport, SHOWS["snooker-shoot-out"], compile_patterns(sport))
+    assert result["groups"] == {"year": "2026", "round": "round 1", "session_number": "3"}
+
+
+UNCLEAR_SESSIONS = {
+    "no session": "Snooker-2026-12-09-Shoot Out-Round 1_720p50.mkv",
+    "no round and no date": "Snooker 2026 Shoot Out Session 1 720p50.mkv",
+    "no round or session": "Snooker-2026-12-12-Shoot Out_720p50.mkv",
+    "no year": "Snooker Shoot Out Round 1 Session 3 720p50.mkv",
+    "other year": "Snooker-2025-12-12-Shoot Out-Round 3_720p50.mkv",
+    "two years": "Snooker-2026-12-12-Shoot Out 2025-Round 3_720p50.mkv",
+    "sessions counted per day": "Snooker-2026-12-10-Shoot Out-Round 1-Session 1_720p50.mkv",
+    "date of another round": "Snooker-2026-12-11-Shoot Out-Round 1-Session 1_720p50.mkv",
+    "day before the round": "Snooker-2026-12-11-Shoot Out-Round 3_720p50.mkv",
+    "day and month swapped": "Snooker 12-10-2026-Shoot Out-Round 1-Session 1_720p50.mkv",
+    "date long before": "Snooker-2026-05-01-Shoot Out-Round 3_720p50.mkv",
+    "one match": "Snooker-2026-12-12-Shoot Out-Round 3-Full Match_720p50.mkv",
+    "match after the codec": "Snooker.Shoot.Out.2026.Round.3.1080p.WEB.h264-Match12.mkv",
+    "incomplete": "Snooker.Shoot.Out.2026.Round.3.1080p.WEB.h264-Incomplete.mkv",
+    "part in one word": "Snooker-2026-12-11-Shoot Out-Round 2-PartOne_720p50.mkv",
+    "one quarter final": "Snooker-2026-12-12-Shoot Out-QF1-SF-FINAL_720p50.mkv",
+    "one semi final": "Snooker-2026-12-12-Shoot Out-QF-SF2-FINAL_720p50.mkv",
+    "date without that session": "Snooker-2026-12-10-Shoot Out-Session 1_720p50.mkv",
+    "date without matches": "Snooker-2026-12-13-Shoot Out-Session 1_720p50.mkv",
+    "no such session": "Snooker-2026-12-11-Shoot Out-Round 2-Session 3_720p50.mkv",
+    "session of a round in one piece": "Snooker-2026-12-12-Shoot Out-Round 3-Session 1_720p50.mkv",
+    "two sessions": "Snooker-2026-12-11-Shoot Out-Round 2-Session 1-Session 2_720p50.mkv",
+    "part of a session": "Snooker-2026-12-11-Shoot Out-Round 2-Session 1-Part 2_720p50.mkv",
+    "part of a round": "Snooker-2026-12-11-Shoot Out-Round 2-Part 1_720p50.mkv",
+    "one round of three": "Snooker-2026-12-12-Shoot Out-Final_720p50.mkv",
+    "two rounds": "Snooker-2026-12-12-Shoot Out-Round 3-Round 4_720p50.mkv",
+    "day": "Snooker 2026 Shoot Out Day 1 Session 1 720p50.mkv",
+    "highlights": "Snooker-2026-12-12-Shoot Out-Round 3-Highlights_720p50.mkv",
+    "sample": "snooker-2026-12-12-shoot out-round 3_720p50-sample.mkv",
+    "players without a separator": "Snooker-2026-12-12-Shoot Out-Round 3-Zhang Anda_720p50.mkv",
+    "other tournament": "Snooker-2026-12-12-Scottish Open-Round 3_720p50.mkv",
+}
+
+
+@pytest.mark.parametrize("name", UNCLEAR_SESSIONS.values(), ids=UNCLEAR_SESSIONS)
+def test_an_unclear_session_is_left_alone(find, name: str) -> None:
+    assert find(name) == []
+
+
+def test_a_session_goes_to_its_own_year(sports: list[SportConfig]) -> None:
+    title = "R3 - All Matches"
+    find = _own_show(sports, "snooker-shoot-out", {2026: (title, "2026-12-12"), 2027: (title, "2027-12-11")})
+    assert find("Snooker-2026-12-12-Shoot Out-Round 3_720p50.mkv") == 2026
+    assert find("Snooker-2027-12-11-Shoot Out-Round 3_720p50.mkv") == 2027
+    assert find("Snooker 2027 Shoot Out Round 3 720p50.mkv") == 2027
+    assert find("Snooker 2028 Shoot Out Round 3 720p50.mkv") is None
+
+
+def test_only_an_episode_with_whole_rounds_takes_a_file_without_players(sports: list[SportConfig]) -> None:
+    name = "Snooker 2026 Shoot Out Round 3 720p50.mkv"
+    for title in ("R3", "R3 - Match 5", "R3 - TBD vs TBD", "R3 - Highlights - All Matches", "All Matches"):
+        assert _own_show(sports, "snooker-shoot-out", {2026: (title, "2026-12-12")})(name) is None
+    find = _own_show(sports, "snooker-shoot-out", {2026: ("R1 - Session 1 - Highlights", "2026-12-09")})
+    assert find("Snooker 2026 Shoot Out Round 1 Session 1 720p50.mkv") is None
+
+
+def test_a_session_is_not_guessed_when_only_one_is_known(sports: list[SportConfig]) -> None:
+    find = _own_show(sports, "snooker-shoot-out", {2026: ("R3 - All Matches", "2026-12-12")})
+    assert find("Snooker-2026-12-12-Shoot Out_720p50.mkv") is None
+    find = _own_show(sports, "snooker-shoot-out", {2026: ("R1 - Session 1", "2026-12-09")})
+    assert find("Snooker-2026-12-09-Shoot Out-Session 1_720p50.mkv") == 2026
+    assert find("Snooker-2026-12-10-Shoot Out-Session 1_720p50.mkv") is None
+
+
+def test_two_episodes_for_the_same_session_are_unclear(sports: list[SportConfig]) -> None:
+    sport = next(sport for sport in sports if sport.show_slug == "snooker-shoot-out")
+    show = copy.deepcopy(SHOWS["snooker-shoot-out"])
+    name = "Snooker-2026-12-12-Shoot Out-Round 3_720p50.mkv"
+    assert match_file_to_episode(name, sport, show, compile_patterns(sport))
+    show.seasons[0].episodes += [e for e in show.seasons[0].episodes if e.title == "R3 - All Matches"]
+    assert match_file_to_episode(name, sport, show, compile_patterns(sport)) is None
+
+
 def test_only_the_named_tournament_explains_why_a_file_is_left(reasons) -> None:
     assert reasons(UNCLEAR["no such match"]) == [
         ("warning", "Snooker - UK Championship: no match between these players")
     ]
-    assert reasons("Snooker-2026-12-12-Shoot Out-Round 3_720p50.mkv") == [
-        ("ignored", "The name does not say which match of Snooker - Shoot Out it is")
+    assert reasons("Snooker-2026-12-12-Scottish Open-Round 3_720p50.mkv") == [
+        ("ignored", "The name does not say which match of Snooker - Scottish Open it is")
+    ]
+    assert reasons(UNCLEAR_SESSIONS["no session"]) == [
+        ("warning", "Snooker - Shoot Out: no episodes hold what the name says")
     ]

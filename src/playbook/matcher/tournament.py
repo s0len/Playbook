@@ -5,6 +5,10 @@ name of a file must hold the tournament, both players and the round of the match
 must be the season's. A date that fits the match can stand in for the round. A date that does
 not fit is ignored when the rest agrees. The file is left alone when more than one match fits,
 or when the name holds a word that has no known meaning.
+
+Where matches are short, an episode can also hold all the matches of a session or of whole
+rounds, such as "R1 - Session 3" or "R4 - All Matches". A file without players belongs to the
+one that has its rounds and its session.
 """
 
 from __future__ import annotations
@@ -57,6 +61,9 @@ _NAMED_ROUNDS = {
 _LAST_ROUND = re.compile(r"(?:last|l|round of|ro) ?(\d{1,3})")
 _NUMBERED_ROUND = re.compile(rf"(?:r|rd|round) ?({_COUNT})|({_NTH}) (?:round|rd)")
 _SESSION = re.compile(rf"(?:session|part) ?({_COUNT})|({_NTH}) session")
+_NOT_WHOLE = re.compile(r"part.*|match\d*|[qs]f\d")
+_WHOLE_ROUNDS = {"all", "matches"}
+_JOINS = {"and"}
 _FEWEST_LEFT = 8
 _ROUND_SIZES = {"final": 2, "semi-final": 4, "quarter-final": 8}
 
@@ -75,7 +82,7 @@ _LANGUAGE = re.compile(r"eng?|english|ger(?:man)?|fr(?:ench)?|rus?|russian|ukr|p
 _NOT_A_GROUP = re.compile(
     r"sampl|trailer|teaser|highl|recap|preview|review|interv|sess|frame|day|half|extra|bonus|part|disc|table|video"
     r"|segment|morning|afternoon|evening|night|condensed|clip|promo|intro|analys|comment|centur|final|double|qualif"
-    r"|wom[ae]n|ladies|senior|junior|first|second|third|fourth|\d(?:st|nd|rd|th|of)"
+    r"|match|complet|wom[ae]n|ladies|senior|junior|first|second|third|fourth|\d(?:st|nd|rd|th|of)"
     r"|^(?:one|two|three|four|mini(?:match)?|[a-z]{0,4}\d+|\d+[a-z]{1,2}\d*)$"
 )
 _QUALIFYING = {"qualifier", "qualifiers", "qualifying"}
@@ -119,6 +126,20 @@ class _Game:
 
 
 @dataclass(frozen=True)
+class _Block:
+    """An episode with all the matches of a session or of whole rounds."""
+
+    season: Season
+    episode: Episode
+    rounds: frozenset[_Round]
+    session: int | None
+
+    @property
+    def aired(self) -> dt.date | None:
+        return self.episode.originally_available
+
+
+@dataclass(frozen=True)
 class _Side:
     """The players that the words beside the separator may mean."""
 
@@ -152,7 +173,7 @@ def match_tournament_file(
     diagnostics: list[tuple[str, str]] | None = None,
     trace: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Match a file name to one match of a tournament.
+    """Match a file name to one match of a tournament, or to a block of matches.
 
     Args:
         filename: File name without its folder
@@ -172,7 +193,7 @@ def match_tournament_file(
     if show is None or not patterns:
         return None
     try:
-        game, groups = _find_game(filename, sport, show)
+        found, groups = _find_episode(filename, sport, show)
     except _Unmatched as unmatched:
         attempt.update(status=unmatched.status, message=unmatched.reason)
         if trace is not None:
@@ -184,17 +205,17 @@ def match_tournament_file(
     attempt.update(status="matched", groups=groups)
     if trace is not None:
         trace["status"] = "matched"
-        trace["result"] = {"season": game.season.title, "episode": game.episode.title}
+        trace["result"] = {"season": found.season.title, "episode": found.episode.title}
     return {
-        "season": game.season,
-        "episode": game.episode,
+        "season": found.season,
+        "episode": found.episode,
         "pattern": patterns[0],
         "groups": groups,
         "show": show,
     }
 
 
-def _find_game(filename: str, sport: SportConfig, show: Show) -> tuple[_Game, dict[str, str]]:
+def _find_episode(filename: str, sport: SportConfig, show: Show) -> tuple[_Game | _Block, dict[str, str]]:
     path = Path(filename)
     stem = path.stem if path.suffix.lower() in sport.source_extensions else filename
     name = _read_name(stem, sport)
@@ -208,17 +229,19 @@ def _find_game(filename: str, sport: SportConfig, show: Show) -> tuple[_Game, di
     if not found:
         raise _Unmatched("ignored", "regex-no-match", f"The name does not say {show.title}")
 
-    games = [game for season in show.seasons for episode in season.episodes if (game := _read_game(season, episode))]
+    episodes = [(season, episode) for season in show.seasons for episode in season.episodes]
+    games = [game for season, episode in episodes if (game := _read_game(season, episode))]
+    blocks = [block for season, episode in episodes if (block := _read_block(season, episode))]
     separators = [index for index, word in enumerate(name.words) if not word.meaning and word.text in _SEPARATORS]
+    if blocks and not separators:
+        return _find_block(name, show, blocks)
     if len(separators) != 1:
         raise _Unmatched("ignored", "season-unresolved", f"The name does not say which match of {show.title} it is")
 
     _mark_rounds_and_sessions(name)
     left, right = _players_beside(name.words, separators[0], games)
     _mark_players(name.words, separators[0], left, right)
-    unknown = _unexplained(name.words)
-    if unknown:
-        raise _Unmatched("ignored", "season-unresolved", f"Not clear what this means in the name: {', '.join(unknown)}")
+    _require_explained(name.words)
 
     meetings = [
         game
@@ -232,6 +255,21 @@ def _find_game(filename: str, sport: SportConfig, show: Show) -> tuple[_Game, di
         "players": " vs ".join(game.players),
     }
     return game, {key: value for key, value in groups.items() if value}
+
+
+def _find_block(name: _FileName, show: Show, blocks: list[_Block]) -> tuple[_Block, dict[str, str]]:
+    if any(_NOT_WHOLE.fullmatch(word.text) for word in name.words):
+        raise _Unmatched("ignored", "season-unresolved", f"{show.title}: a part or a match is not a whole session")
+    _mark_words(name.words, _JOINS, "round")
+    _mark_rounds_and_sessions(name)
+    _require_explained(name.words)
+    block = _choose_block(name, show, blocks)
+    groups = {
+        "year": str(block.season.display_number),
+        "round": " and ".join(sorted(map(str, block.rounds))),
+        "session_number": str(block.session or ""),
+    }
+    return block, {key: value for key, value in groups.items() if value}
 
 
 def _read_name(stem: str, sport: SportConfig) -> _FileName:
@@ -379,6 +417,15 @@ def _read_game(season: Season, episode: Episode) -> _Game | None:
     )
 
 
+def _read_block(season: Season, episode: Episode) -> _Block | None:
+    title = _FileName(_split(episode.title), set(), set(), set(), [])
+    _mark_rounds_and_sessions(title)
+    other = {word.text for word in title.words if not word.meaning}
+    if other - _WHOLE_ROUNDS or len(title.sessions) + (other == _WHOLE_ROUNDS) != 1:
+        return None
+    return _Block(season, episode, frozenset(title.rounds), next(iter(title.sessions), None))
+
+
 def _spellings(player: str) -> frozenset[str]:
     """Return a player's name as one word, in every order and with or without initials."""
     forms: set[str] = set()
@@ -445,6 +492,12 @@ def _is_technical(text: str) -> bool:
     return bool(_RESOLUTION.fullmatch(text) or _ENCODING.fullmatch(text))
 
 
+def _require_explained(words: list[_Word]) -> None:
+    unknown = _unexplained(words)
+    if unknown:
+        raise _Unmatched("ignored", "season-unresolved", f"Not clear what this means in the name: {', '.join(unknown)}")
+
+
 def _unexplained(words: list[_Word]) -> list[str]:
     """Return the words that may say that the file is something else than the whole match."""
     for start, stop, text in _phrases(words, 3):
@@ -506,8 +559,35 @@ def _choose(name: _FileName, show: Show, meetings: list[_Game], games: list[_Gam
     return fits[0]
 
 
-def _played_near(game: _Game, date: dt.date) -> bool:
-    return game.aired is not None and dates_within_proximity(date, game.aired)
+def _choose_block(name: _FileName, show: Show, blocks: list[_Block]) -> _Block:
+    def unmatched(reason: str) -> _Unmatched:
+        return _Unmatched("warning", "episode-unresolved", f"{show.title}: {reason}")
+
+    if len(name.sessions) > 1 or len(name.dates) > 1:
+        raise unmatched("the name has more than one session or date")
+    date = next(iter(name.dates), None)
+    years = name.years | ({date.year} if date else set())
+    if len(years) != 1:
+        raise unmatched("the name does not say which year")
+    if not name.rounds and not (date and name.sessions):
+        raise unmatched("the name does not say which round or session it is")
+
+    season = [block for block in blocks if block.season.display_number in years]
+    fits = [
+        block
+        for block in season
+        if block.session == next(iter(name.sessions), None) and (not name.rounds or block.rounds == name.rounds)
+    ]
+    if date:
+        is_known_day = not name.rounds or any(block.aired == date for block in season)
+        fits = [block for block in fits if (block.aired == date if is_known_day else _played_near(block, date))]
+    if len(fits) != 1:
+        raise unmatched(f"{len(fits) or 'no'} episodes hold what the name says")
+    return fits[0]
+
+
+def _played_near(episode: _Game | _Block, date: dt.date) -> bool:
+    return episode.aired is not None and dates_within_proximity(date, episode.aired)
 
 
 def _compare_rounds(named: set[_Round], game: _Game, games: list[_Game]) -> _Agreement:

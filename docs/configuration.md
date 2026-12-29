@@ -338,7 +338,9 @@ One variant is enough, the others are found and get the settings of the first on
 - the name has only surnames
 - the name has a word that Playbook cannot explain, such as the name of another tournament, `Highlights`, `Day 6` or a number after the resolution
 - the file is a session or a part of a match that is one episode on TVSportsDB, or the match has one episode per session and the name does not say which
-- the file holds several matches, such as a whole session of the Shoot Out
+- the file holds several matches and TVSportsDB has no episode for exactly those matches
+
+**Whole sessions.** In the Shoot Out a file is a whole session. TVSportsDB has an episode for each of them, such as `R1 - Session 3`, `R4 - All Matches` or `Quarter Finals - Semi Finals - Final - All Matches`. A name without players goes there when the year, every round and the session in it fit. Without a round, the date and the session must fit. A date on which other sessions of the tournament were played, a date more than two days off, or a session that is not an episode of its own leaves the file unmatched.
 
 ## Validation Workflow
 
