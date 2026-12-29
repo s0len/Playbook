@@ -1,3 +1,13 @@
+## [Unreleased]
+
+### Added
+- **Snooker.** Every tournament on TVSportsDB is matched, 24 today, and a new tournament or a new year is used as soon as it is there. A file is one match: the tournament, both players, the year and the round in the name must fit. A wrong date is ignored when the rest agrees. Files that hold a whole session, a part of a match or something Playbook cannot explain stay unmatched. A sport of your own can work the same way with the new key `tournaments`.
+- **World Sportbike**, the class that replaced World Supersport 300 in 2026. No real release name is known yet, so the names are modelled on those of World Superbike and World Supersport: `WSPB.2026.Round02.Portugal.Race.One...`. The class skips some Superbike weekends and a release may count rounds either way, so the place in the name decides the round. A country with two rounds needs the circuit as well. If you already have an entry of your own for this class, give it the id `world_sportbike`, or add `world_sportbike` to `disabled_sports`. A pattern set of your own that is named `world_sportbike` or `snooker` needs its own `source_globs` in the sport entry.
+- `season_selector` has a new mode, `location`, which finds a round by where it is held.
+
+### Changed
+- A World Superbike release with `Sportbike` in its name is no longer filed as a World Superbike session.
+
 ## [2.26.0] - 2026-12-28
 
 ### Added

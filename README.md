@@ -495,19 +495,20 @@ Key fields:
 - `link_mode`: override global link behavior for a specific sport.
 - `quality_profile`: per-sport quality scoring override.
 - `season_discovery`: how the sport's season shows are named on TVSportsDB, so that new seasons are used without a config change.
+- `tournaments`: how the shows are named when every tournament is a show of its own, such as in snooker.
 - `team_alias_map`: TVSportsDB team alias map for team-based sports (e.g. NHL, Premier League).
 - `season_overrides`: force season numbers for exhibitions/pre-season events.
 
 ### 7. Pattern Matching
 
 - **`regex`** – Must supply the capture groups consumed by selectors and templates (e.g., `round`, `session`, `location`).
-- **`season_selector`** – Maps captures to a season. Supported modes: `round`, `key`, `title`, `sequential`, `date`. Add `offset` or `mapping` for fine-grained control.
+- **`season_selector`** – Maps captures to a season. Supported modes: `round`, `key`, `title`, `sequential`, `date`, `location`. Add `offset` or `mapping` for fine-grained control.
 - **`episode_selector`** – Chooses which capture identifies an episode. `allow_fallback_to_title` lets the matcher fall back to fuzzy title comparisons, and `default_value` forces a canonical session when the regex doesn't capture one (useful for release groups that omit `Prelims`/`Main Card` tags).
 - **`session_aliases`** – Augment metadata aliases with release-specific tokens (case-insensitive, normalized).
 - **`priority`** – Lower numbers win when multiple patterns match the same file (defaults to `100`).
 - **`destination_*` overrides** – Apply sport- or pattern-specific templates without touching global settings.
 
-Built-in pattern sets: the project ships curated pattern packs for Formula 1, Formula E, IndyCar, MotoGP, Moto2, Moto3, World Superbike, World Supersport, World Supersport 300, Isle of Man TT, UFC, NFL, NBA, NHL, Premier League, UEFA Champions League, ISU Figure Skating, Figure Skating Grand Prix, and WTA. Reference them from a sport entry via:
+Built-in pattern sets: the project ships curated pattern packs for Formula 1, Formula E, IndyCar, MotoGP, Moto2, Moto3, World Superbike, World Supersport, World Supersport 300, World Sportbike, Isle of Man TT, UFC, NFL, NBA, NHL, Premier League, UEFA Champions League, ISU Figure Skating, Figure Skating Grand Prix, WTA, and snooker. The `snooker` pack works together with the key `tournaments`, see `docs/configuration.md`. Reference them from a sport entry via:
 
 ```yaml
 pattern_sets:

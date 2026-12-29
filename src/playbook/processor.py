@@ -244,12 +244,13 @@ class Processor:
         """
         config = self.config
         client = self._dynamic_loader.client_for(config.settings)
-        if any(sport.season_discovery for sport in config.sports):
+        if any(sport.season_discovery or sport.tournaments for sport in config.sports):
             known = {sport.id for sport in config.sports}
             self._add_seasons(client.list_show_slugs(), config)
             for sport in config.sports:
                 if sport.id not in known:
-                    LOGGER.info(self._format_log("New Season Found", {"Sport": sport.name, "Show": sport.show_slug}))
+                    event = "New Tournament Found" if sport.tournaments else "New Season Found"
+                    LOGGER.info(self._format_log(event, {"Sport": sport.name, "Show": sport.show_slug}))
 
         sports = config.sports
         result = load_sports(

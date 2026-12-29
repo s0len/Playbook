@@ -1,7 +1,7 @@
 """Season selection logic based on pattern configuration.
 
 This module handles resolving which season a file belongs to based on
-the configured season selector mode (round, key, title, sequential, date, week).
+the configured season selector mode (round, key, title, sequential, date, week, location).
 """
 
 from __future__ import annotations
@@ -21,6 +21,8 @@ _WORD_SPLIT = re.compile(r"[^a-zA-Z0-9\u00C0-\u024F]+")
 _MIN_WORD_LEN = 4
 _DATE_KEY_RE = re.compile(r"^\d{4}\.\d{2}\.\d{2}$")
 _MAX_DATE_PROXIMITY_DAYS = 4
+
+_MOST_SKIPPED_ROUNDS = 4
 
 LOGGER = logging.getLogger(__name__)
 
@@ -150,10 +152,36 @@ def _find_nearest_date_mapping(key: str, mapping: dict[str, int]) -> int | None:
     return best_value
 
 
+def _select_by_location(show: Show, selector: SeasonSelector, match_groups: dict[str, str]) -> Season | None:
+    """Return the only round held where the file name says, or None if several or none are.
+
+    The round number may count rounds that this show skips, so it can be a little higher than
+    the show's own number but never lower.
+    """
+    location = resolve_selector_value(selector, match_groups, "location")
+    rest = normalize_token(location or "")
+    named: list[set[str]] = []
+    for place in sorted(selector.places, key=len, reverse=True):
+        if (token := normalize_token(place)) in rest:
+            rest = rest.replace(token, "", 1)
+            named.append({normalize_token(word) for word in selector.places[place]})
+    if rest or not named:
+        return None
+
+    fits = [season for season in show.seasons if all(any(w in normalize_token(season.title) for w in p) for p in named)]
+    if len(fits) != 1:
+        return None
+    number = match_groups.get("round")
+    own_number = fits[0].display_number or fits[0].index
+    if number and not (number.isdecimal() and own_number <= int(number) <= own_number + _MOST_SKIPPED_ROUNDS):
+        return None
+    return fits[0]
+
+
 def select_season(show: Show, selector: SeasonSelector, match_groups: dict[str, str]) -> Season | None:
     """Select the appropriate season based on selector mode and match groups.
 
-    Supports modes: sequential, round, week, key, title, date
+    Supports modes: sequential, round, week, key, title, date, location
 
     Args:
         show: The show containing seasons to select from
@@ -350,6 +378,9 @@ def select_season(show: Show, selector: SeasonSelector, match_groups: dict[str, 
                 if episode.display_number == episode_number:
                     return season
         return None
+
+    if mode == "location":
+        return _select_by_location(show, selector, match_groups)
 
     LOGGER.warning("Unknown season selector mode '%s'", mode)
     return None

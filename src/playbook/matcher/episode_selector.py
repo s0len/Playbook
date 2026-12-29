@@ -119,6 +119,22 @@ def _tokens_match(candidate: str, target: str) -> bool:
     return tokens_close(candidate, target)
 
 
+def _exact_session(pattern_config: PatternConfig, season: Season, value: str | None) -> Episode | None:
+    """Return the episode that has the session name itself, or one of its aliases."""
+    token = normalize_token(value or "")
+    names = {token} | {
+        normalize_token(session)
+        for session, aliases in pattern_config.session_aliases.items()
+        if token in map(normalize_token, aliases)
+    }
+    fits = [
+        episode
+        for episode in season.episodes
+        if normalize_token(episode.title) in names or token in map(normalize_token, episode.aliases)
+    ]
+    return fits[0] if token and len(fits) == 1 else None
+
+
 def select_episode(
     pattern_config: PatternConfig,
     season: Season,
@@ -146,6 +162,8 @@ def select_episode(
     """
     group = pattern_config.episode_selector.group
     raw_value = match_groups.get(group)
+    if pattern_config.season_selector.mode == "location":
+        return _exact_session(pattern_config, season, raw_value)
     if raw_value is None:
         default_value = pattern_config.episode_selector.default_value
         if default_value:

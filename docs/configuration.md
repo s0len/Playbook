@@ -26,11 +26,12 @@ When `use_default_sports: true` (the default), Playbook automatically enables th
 
 | Category | Sports |
 |----------|--------|
-| **Motorsport** | Formula 1, Formula E, IndyCar, MotoGP, Moto2, Moto3, World Superbike, World Supersport, Isle of Man TT |
+| **Motorsport** | Formula 1, Formula E, IndyCar, MotoGP, Moto2, Moto3, World Superbike, World Supersport, World Sportbike, Isle of Man TT |
 | **Combat Sports** | UFC |
 | **North American** | NFL, NBA, NHL |
 | **Football (Soccer)** | Premier League, UEFA Champions League |
 | **Figure Skating** | ISU Figure Skating |
+| **Snooker** | Every tournament on TVSportsDB |
 
 To disable specific sports:
 
@@ -221,7 +222,7 @@ file_patterns:
 Reference table:
 
 - `regex` must expose the capture groups consumed by selectors/templates.
-- `season_selector` supports `round`, `key`, `title`, `sequential`, and `date` modes plus offsets/mappings.
+- `season_selector` supports `round`, `key`, `title`, `sequential`, `date` and `location` modes plus offsets/mappings. `location` finds the round by where it is held: `places` lists, for each place name, words that the title of its round can have. A place with two rounds that year, or a round number that is lower than the round has on TVSportsDB or more than four higher, gives no match. With `location` the session must also be exactly one that the round has.
 - `episode_selector` chooses which capture identifies an episode; set `allow_fallback_to_title` when a regex omits the session.
 - `session_aliases` augment metadata aliases with release-specific tokens (case-insensitive).
 - `priority` resolves collisions when multiple patterns match the same file.
@@ -311,6 +312,33 @@ Playbook does not add a show that any of your sports already uses, or one that y
 - the same two teams meet twice that day, or the day before and the day after, and the name does not say who is at home (`A at B` or `A @ B` does, `A vs B` does not)
 
 **Which game gets a file.** Both teams in the name must be the teams of the game, for every sport with games between two teams. When they meet several times within a few days, as in a playoff series, the closest date decides. If Playbook knows only one of the two team names, a sport with `season_discovery` also needs the exact date.
+
+### Tournaments
+
+In snooker every tournament is a show of its own on TVSportsDB, with one season per year and one episode per match. `tournaments` tells Playbook how those shows are named, and it uses every one that exists. A new tournament or a new year needs no release and no config change:
+
+```yaml
+- id: snooker
+  name: Snooker
+  pattern_sets:
+    - snooker
+  tournaments:
+    show_slug: "snooker-{tournament}"
+  variants:
+    - id_suffix: world_championship
+      name: Snooker World Championship
+      show_slug: "snooker-world-championship"
+```
+
+One variant is enough, the others are found and get the settings of the first one. Give an entry of your own the id `snooker`, so that it replaces the built-in one. The pattern set `snooker` works only together with `tournaments`. Each tournament gets its own sport id, such as `snooker_uk_championship`. `disabled_sports: [snooker]` turns the built-in sport off, and `disabled_sports: [snooker_shoot_out]` a single tournament. A tournament that another sport of yours uses is left to that sport. Notification limits and mentions for `snooker` apply to each tournament.
+
+**Which match gets a file.** The name must have the tournament, both players with their full names, the year and the round. The order does not matter, and the players can be separated by `vs`, `v` or `@`. If the round is missing, a date within two days of the match can replace it. If the round, the year and the players agree, a wrong date in the name is ignored. Playbook leaves the file unmatched when:
+
+- TVSportsDB has no match between the two players that year, or has it in another round
+- the name has only surnames
+- the name has a word that Playbook cannot explain, such as the name of another tournament, `Highlights`, `Day 6` or a number after the resolution
+- the file is a session or a part of a match that is one episode on TVSportsDB, or the match has one episode per session and the name does not say which
+- the file holds several matches, such as a whole session of the Shoot Out
 
 ## Validation Workflow
 

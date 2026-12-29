@@ -27,6 +27,7 @@ from .season_selector import select_season
 from .session_resolver import build_session_lookup
 from .structured import structured_match
 from .team_resolver import build_team_alias_lookup
+from .tournament import match_tournament_file
 
 if TYPE_CHECKING:
     # Type alias for the dynamic metadata loader callback
@@ -93,6 +94,9 @@ def match_file_to_episode(
     Returns:
         Match dict with season, episode, pattern, groups - or None if no match
     """
+    if sport.tournaments is not None:
+        return match_tournament_file(filename, sport, show, patterns, diagnostics=diagnostics, trace=trace)
+
     matched_patterns = 0
     failed_resolutions: list[str] = []
     trace_attempts: list[dict[str, Any]] | None = None

@@ -13,6 +13,7 @@ from playbook.models import Episode, Season, Show
 from playbook.processor import Processor
 from playbook.season_discovery import add_discovered_seasons, season_year
 from playbook.tvsportsdb.client import TVSportsDBClient, TVSportsDBUnreachableError
+from playbook.validation import validate_config_data
 
 
 def _show(slug: str, title: str, seasons: list[tuple[int, str, list[tuple[str, str | None]]]]) -> Show:
@@ -173,18 +174,18 @@ class Service:
     def _load(self, _client, _adapter, sport: SportConfig, _stats) -> Show | None:
         return self.shows.get(sport.show_slug)
 
-    def config(self, sports: str = "[]") -> AppConfig:
+    def config(self, sports: str = "[]", settings: str = "") -> AppConfig:
         path = self.root / "config.yaml"
         path.write_text(
             f"settings:\n  source_dir: {self.root}/source\n  destination_dir: {self.root}/dest\n"
-            f"  cache_dir: {self.root}/cache\n  state_dir: {self.root}/state\nsports: {sports}\n"
+            f"  cache_dir: {self.root}/cache\n  state_dir: {self.root}/state\n{settings}sports: {sports}\n"
         )
         return load_config(path)
 
-    def run(self, *names: str, sports: str = "[]") -> Processor:
+    def run(self, *names: str, sports: str = "[]", settings: str = "") -> Processor:
         for name in names:
             (self.root / "source" / name).write_text(name)
-        processor = Processor(self.config(sports), enable_notifications=False)
+        processor = Processor(self.config(sports, settings), enable_notifications=False)
         self.stats = processor.process_all()
         return processor
 
@@ -584,3 +585,187 @@ def test_own_league_never_gets_another_game(service) -> None:
     service.run(right, between, another, sports=own)
 
     assert _numbers(service.library()) == {right: "NBA 2025-2026 - S13E02"}
+
+
+SNOOKER = {
+    "snooker-world-championship": [("Final - Shaun Murphy vs Wu Yize", "2026-05-04")],
+    "snooker-masters": [("R1 - Judd Trump vs Mark Allen", "2026-01-12")],
+    "snooker-german-masters": [("R2 - Judd Trump vs Mark Allen", "2026-01-28")],
+    "snooker-uk-championship": [
+        ("Quarter Final - Judd Trump vs Ronnie O'Sullivan", "2026-12-04"),
+        ("Semi Final - Judd Trump vs Mark Allen", "2026-12-05"),
+    ],
+}
+
+
+@pytest.fixture
+def snooker(service) -> Service:
+    for slug, matches in SNOOKER.items():
+        name = " ".join(word.capitalize() for word in slug.split("-")[1:]).replace("Uk", "UK")
+        service.shows[slug] = _show(slug, f"Snooker - {name}", [(2026, "2026", matches)])
+    return service
+
+
+def test_every_tournament_becomes_a_sport(snooker) -> None:
+    sports = add_discovered_seasons(snooker.config().sports, snooker.shows)
+    found = {sport.id: (sport.name, sport.show_slug) for sport in sports if sport.base_id == "snooker"}
+
+    assert found == {
+        "snooker_world_championship": ("Snooker World Championship", "snooker-world-championship"),
+        "snooker_masters": ("Snooker Masters", "snooker-masters"),
+        "snooker_german_masters": ("Snooker German Masters", "snooker-german-masters"),
+        "snooker_uk_championship": ("Snooker UK Championship", "snooker-uk-championship"),
+    }
+    assert add_discovered_seasons(sports, snooker.shows) == sports
+
+
+@pytest.mark.parametrize(
+    "off", ["snooker_masters", "snooker-masters", "snooker_world_championship", "snooker-world-championship"]
+)
+def test_one_tournament_can_be_switched_off(snooker, off) -> None:
+    for _ in range(2):
+        sports = add_discovered_seasons(snooker.config().sports, snooker.shows, {off})
+        used = {sport.show_slug for sport in sports if sport.base_id == "snooker" and sport.enabled}
+        assert used == set(SNOOKER) - {off.replace("_", "-")}
+
+
+@pytest.mark.parametrize("slug", ["snooker-world-championship", "snooker-uk-championship"])
+@pytest.mark.parametrize("sport_id", ["mine", "snooker_world_championship"])
+def test_a_tournament_in_your_own_config_keeps_its_files(snooker, slug, sport_id) -> None:
+    show = snooker.shows[slug]
+    title = show.seasons[0].episodes[0].title
+    round_, players = title.split(" - ")
+    name = f"Snooker {show.title.split(' - ')[1]} 2026 {round_} {players} 1080p.mkv".replace("Quarter Final", "QF")
+    own = (
+        f"[{{id: {sport_id}, name: Mine, show_slug: {slug}, "
+        "destination: {root_template: Mine, season_dir_template: '2026', episode_template: 'S{season_number}E{episode_number}.mkv'}, "
+        f"file_patterns: [{{regex: '(?P<year>2026) .*1080p', season_selector: {{mode: round, group: year}}, "
+        f'episode_selector: {{group: session, default_value: "{title}"}}}}]}}]'
+    )
+    processor = snooker.run(name, sports=own)
+    before = snooker.library()
+    assert list(before) == [name] and before[name].startswith("Mine/")
+
+    show.seasons[0].episodes[0].summary = "changed"
+    processor.process_all()
+
+    assert snooker.library() == before
+    used = [sport.name for sport in processor.config.sports if sport.show_slug == slug and sport.enabled]
+    assert used == ["Mine"]
+
+
+def test_snooker_files_are_linked_and_named_after_the_tournament(snooker) -> None:
+    names = [
+        "Snooker-2026-12-04_Judd Trump@Ronnie O'Sullivan_UK Championship_QF_720p50.mkv",
+        "Snooker 25-12-2026-Mark Allen@Judd Trump-UK_Championship-SF-720p50.mkv",
+        "Snooker-2026-01-28_Mark Allen@Judd Trump_German Masters_R2_720p50.mkv",
+        "Snooker-2026-12-12-Shoot Out-Round 3_720p50.mkv",
+        "Snooker.UK.Championship.2026.QF.Judd.Trump.vs.Ronnie.OSullivan.1080p.WEB.h264-GRP-sample.mkv",
+    ]
+
+    snooker.run(*names)
+
+    assert snooker.library() == {
+        names[0]: (
+            "Snooker - UK Championship/2026/"
+            "Snooker - UK Championship - S2026E01 - Quarter Final - Judd Trump vs Ronnie O_Sullivan.mkv"
+        ),
+        names[1]: (
+            "Snooker - UK Championship/2026/"
+            "Snooker - UK Championship - S2026E02 - Semi Final - Judd Trump vs Mark Allen.mkv"
+        ),
+        names[2]: (
+            "Snooker - German Masters/2026/Snooker - German Masters - S2026E01 - R2 - Judd Trump vs Mark Allen.mkv"
+        ),
+    }
+    assert snooker.stats.errors == []
+    assert snooker.stats.warnings == []
+
+
+def test_a_renumbered_match_moves_its_file(snooker) -> None:
+    name = "Snooker-2026-12-04_Judd Trump@Ronnie O'Sullivan_UK Championship_QF_720p50.mkv"
+    processor = snooker.run(name)
+    matches = [("R1 - Judd Trump vs Mark Allen", "2026-12-01"), *SNOOKER["snooker-uk-championship"]]
+    snooker.shows["snooker-uk-championship"] = _show(
+        "snooker-uk-championship", "Snooker - UK Championship", [(2026, "2026", matches)]
+    )
+
+    processor.process_all()
+
+    assert list(snooker.library().values()) == [
+        "Snooker - UK Championship/2026/"
+        "Snooker - UK Championship - S2026E02 - Quarter Final - Judd Trump vs Ronnie O_Sullivan.mkv"
+    ]
+
+
+def _own_snooker(tournaments: str, more: str = "") -> str:
+    return f"{{id: mine, name: Mine, show_slug: x, pattern_sets: [snooker], tournaments: {tournaments}{more}}}"
+
+
+def test_tournaments_in_your_own_config(snooker) -> None:
+    processor = snooker.run(
+        sports=f"[{_own_snooker("{show_slug: 'snooker-{tournament}'}")}, {{id: snooker, enabled: false, name: Off, show_slug: y}}]"
+    )
+
+    assert {sport.id for sport in processor.config.sports if sport.tournaments} == {
+        "mine",
+        "mine_german_masters",
+        "mine_masters",
+        "mine_uk_championship",
+        "mine_world_championship",
+    }
+
+
+def test_tournaments_are_found_without_the_default_sports(snooker) -> None:
+    name = "Snooker-2026-12-04_Judd Trump@Ronnie O'Sullivan_UK Championship_QF_720p50.mkv"
+    own = _own_snooker("{show_slug: 'snooker-{tournament}'}")
+    processor = snooker.run(name, sports=f"[{own}]", settings="  use_default_sports: false\n")
+    assert {sport.base_id for sport in processor.config.sports} == {"mine"}
+    assert list(snooker.library()) == [name]
+
+
+def test_two_sports_can_list_the_same_tournament(snooker) -> None:
+    name = "Snooker World Championship 2026 Final Shaun Murphy vs Wu Yize 1080p.mkv"
+    own = _own_snooker("{show_slug: 'snooker-{tournament}'}").replace(
+        "show_slug: x", "show_slug: snooker-world-championship"
+    )
+    snooker.run(name, sports=f"[{own}]")
+    assert list(snooker.library()) == [name]
+
+
+def test_a_tournament_that_is_gone_disappears(snooker) -> None:
+    sports = add_discovered_seasons(snooker.config().sports, snooker.shows)
+    again = add_discovered_seasons(sports, ["snooker-masters"])
+    assert [sport.id for sport in again if sport.base_id == "snooker"] == [
+        "snooker_world_championship",
+        "snooker_masters",
+    ]
+
+
+def test_the_first_tournament_you_list_is_the_template(snooker) -> None:
+    name = "Snooker-2026-01-28_Mark Allen@Judd Trump_German Masters_R2_720p50.mkv"
+    variants = (
+        ", variants: [{id_suffix: world_championship, show_slug: snooker-world-championship}, "
+        "{id_suffix: uk_championship, show_slug: snooker-uk-championship, destination: {root_template: UK only}}]"
+    )
+    own = _own_snooker("{show_slug: 'snooker-{tournament}'}", variants).replace("id: mine", "id: snooker")
+    snooker.run(name, sports=f"[{own}]")
+    assert snooker.library()[name].startswith("Snooker - German Masters/")
+
+
+@pytest.mark.parametrize(
+    ("tournaments", "more", "message"),
+    [
+        ("{show_slug: snooker-masters}", "", "must contain {tournament}"),
+        ("{show_slug: 'snooker-{tournament}'}", ", season_discovery: {show_slug: 'x-{year}'}", "use only one of"),
+    ],
+)
+def test_wrong_tournaments_in_your_own_config(service, tournaments, more, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        service.config(f"[{_own_snooker(tournaments, more)}]")
+
+
+@pytest.mark.parametrize(("slug", "valid"), [("snooker-{tournament}", True), ("snooker-masters", False)])
+def test_the_validator_knows_tournaments(slug, valid) -> None:
+    sport = {"id": "mine", "show_slug": "x", "pattern_sets": ["snooker"], "tournaments": {"show_slug": slug}}
+    assert validate_config_data({"settings": {}, "sports": [sport]}).is_valid is valid
